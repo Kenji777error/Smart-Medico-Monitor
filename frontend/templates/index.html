@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mess Food Optimisation Tracker</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+<link href="/static/css/style.css" rel="stylesheet">
+</head>
+<body>
+
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark sticky-top">
+  <div class="container-fluid">
+    <a class="navbar-brand" href="#"><i class="bi bi-recycle me-2"></i>Mess Tracker</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navMenu">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="navMenu">
+      <ul class="navbar-nav me-auto">
+        <li class="nav-item"><a class="nav-link" href="#" data-page="dashboard">Dashboard</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" data-page="trends">Trends</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" data-page="add-meal">Add Meal</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" data-page="upload">Upload Timetable</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" data-page="meals">Meals</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" data-page="dish-insights">Dish Insights</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" data-page="alerts">Alerts</a></li>
+        <li class="nav-item"><a class="nav-link" href="#" data-page="settings">Settings</a></li>
+      </ul>
+      <span id="autoRefreshBadge" class="badge bg-success me-2 d-none"><i class="bi bi-arrow-repeat"></i> Live</span>
+    </div>
+  </div>
+</nav>
+<div class="container-fluid py-3 px-3 px-md-4">
+
+<!-- ============================================================
+     DASHBOARD PAGE
+     ============================================================ -->
+<section class="page-section" id="page-dashboard">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h4 class="mb-0 me-auto"><i class="bi bi-speedometer2 me-2"></i>Dashboard</h4>
+    <input type="date" id="db-from" class="form-control form-control-sm" style="width:150px">
+    <span class="text-muted">to</span>
+    <input type="date" id="db-to" class="form-control form-control-sm" style="width:150px">
+    <select id="db-meal-type" class="form-select form-select-sm" style="width:150px">
+      <option value="">All meal types</option>
+    </select>
+    <button class="btn btn-sm btn-primary" onclick="loadDashboard()"><i class="bi bi-funnel"></i> Filter</button>
+  </div>
+
+  <!-- KPI Cards -->
+  <div class="row g-3 mb-3" id="kpi-row">
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card kpi-card p-3">
+        <div class="kpi-label">Food Served</div>
+        <div class="kpi-value text-primary" id="kpi-served">--</div>
+        <small class="text-muted">kg</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card kpi-card p-3">
+        <div class="kpi-label">Plate Waste</div>
+        <div class="kpi-value text-danger" id="kpi-waste">--</div>
+        <small class="text-muted">kg</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card kpi-card p-3">
+        <div class="kpi-label">Waste %</div>
+        <div class="kpi-value" id="kpi-pct">--</div>
+        <small class="text-muted">of served</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card kpi-card p-3">
+        <div class="kpi-label">Est. Events <i class="bi bi-info-circle info-icon" title="Estimated plate-dumping events from load-cell jumps, not exact headcount"></i></div>
+        <div class="kpi-value text-info" id="kpi-events">--</div>
+        <small class="text-muted">plate dumps</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card kpi-card p-3">
+        <div class="kpi-label">Waste/Diner <i class="bi bi-info-circle info-icon" title="Waste per estimated plate-dump event (g)"></i></div>
+        <div class="kpi-value" id="kpi-gpd">--</div>
+        <small class="text-muted">g/event</small>
+      </div>
+    </div>
+    <div class="col-6 col-md-4 col-lg-2">
+      <div class="card kpi-card p-3">
+        <div class="kpi-label">Trend vs Prev Period</div>
+        <div class="kpi-value" id="kpi-trend">--</div>
+        <small class="text-muted" id="kpi-trend-label"></small>
+      </div>
+    </div>
+  </div>
+
+  <!-- Charts row -->
+  <div class="row g-3 mb-3">
+    <div class="col-12 col-lg-7">
+      <div class="chart-container">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <strong>Daily Waste (kg) + 7-day Moving Average</strong>
+          <button class="btn btn-sm btn-outline-secondary" onclick="exportChartPng('wasteLineChart','daily_waste')"><i class="bi bi-download"></i></button>
+        </div>
+        <canvas id="wasteLineChart"></canvas>
+      </div>
+    </div>
+    <div class="col-12 col-lg-5">
+      <div class="chart-container">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <strong>Waste by Meal Type</strong>
+          <button class="btn btn-sm btn-outline-secondary" onclick="exportChartPng('mealTypeChart','meal_type_waste')"><i class="bi bi-download"></i></button>
+        </div>
+        <canvas id="mealTypeChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Honesty panel -->
+  <div class="honesty-panel p-3 mb-3">
+    <strong><i class="bi bi-info-circle me-1"></i>How to read this dashboard</strong>
+    <ul class="mb-0 mt-1">
+      <li>Estimated plate-dumping events are derived from load-cell weight jumps — <strong>not an exact headcount</strong>.</li>
+      <li>All plate waste goes into one common bin. Menu comparisons show <strong>associations, not proof of cause</strong>.</li>
+    </ul>
+  </div>
+
+  <!-- Recent meals table -->
+  <div class="card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <strong>10 Most Recent Meals</strong>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Date</th><th>Meal</th><th>Served (kg)</th><th>Waste (kg)</th>
+              <th>Waste %</th><th>Events</th><th>g/event</th><th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="recent-meals-tbody">
+            <tr><td colspan="8" class="text-center text-muted py-3">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Alerts panel -->
+  <div class="card mb-3">
+    <div class="card-header"><strong><i class="bi bi-bell me-1"></i>Unresolved Alerts</strong></div>
+    <div class="card-body p-0" id="db-alerts-panel">
+      <p class="text-muted p-3 mb-0">Loading...</p>
+    </div>
+  </div>
+
+  <!-- Simulate device panel -->
+  <div class="card border-warning mb-3">
+    <div class="card-header bg-warning text-dark"><strong><i class="bi bi-cpu me-1"></i>Simulate Device (Demo)</strong></div>
+    <div class="card-body">
+      <div class="row g-2 align-items-end">
+        <div class="col-sm-3">
+          <label class="form-label form-label-sm">Avg plate waste (g)</label>
+          <input type="number" id="sim-plate-g" class="form-control form-control-sm" value="120" min="10" max="500">
+        </div>
+        <div class="col-sm-3">
+          <label class="form-label form-label-sm">Number of plates</label>
+          <input type="number" id="sim-plates" class="form-control form-control-sm" value="80" min="1" max="500">
+        </div>
+        <div class="col-sm-3">
+          <label class="form-label form-label-sm">Meal ID (optional)</label>
+          <input type="number" id="sim-meal-id" class="form-control form-control-sm" placeholder="leave blank">
+        </div>
+        <div class="col-sm-3">
+          <button class="btn btn-warning w-100" onclick="simulateDevice()"><i class="bi bi-play-fill me-1"></i>Send Simulated Reading</button>
+        </div>
+      </div>
+      <div id="sim-result" class="mt-2"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     TRENDS PAGE
+     ============================================================ -->
+<section class="page-section" id="page-trends">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h4 class="mb-0 me-auto"><i class="bi bi-graph-up me-2"></i>Trends</h4>
+    <input type="date" id="tr-from" class="form-control form-control-sm" style="width:150px">
+    <span class="text-muted">to</span>
+    <input type="date" id="tr-to" class="form-control form-control-sm" style="width:150px">
+    <select id="tr-meal-type" class="form-select form-select-sm" style="width:150px">
+      <option value="">All meal types</option>
+    </select>
+    <button class="btn btn-sm btn-primary" onclick="loadTrends()"><i class="bi bi-funnel"></i> Filter</button>
+    <a id="trends-csv-btn" href="#" class="btn btn-sm btn-outline-success"><i class="bi bi-filetype-csv"></i> Export CSV</a>
+  </div>
+
+  <div class="honesty-panel p-2 mb-3 small">
+    <i class="bi bi-info-circle me-1"></i>
+    Menu comparisons show <strong>associations, not proof of cause</strong>.
+    Event counts are <strong>estimates</strong> from load-cell jumps.
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-12 col-lg-6">
+      <div class="chart-container">
+        <div class="d-flex justify-content-between mb-2">
+          <strong>Served vs Wasted (kg/day)</strong>
+          <button class="btn btn-sm btn-outline-secondary" onclick="exportChartPng('servedWastedChart','served_vs_wasted')"><i class="bi bi-download"></i></button>
+        </div>
+        <canvas id="servedWastedChart"></canvas>
+      </div>
+    </div>
+    <div class="col-12 col-lg-6">
+      <div class="chart-container">
+        <div class="d-flex justify-content-between mb-2">
+          <strong>Waste % Over Time</strong>
+          <button class="btn btn-sm btn-outline-secondary" onclick="exportChartPng('wastePctChart','waste_pct_trend')"><i class="bi bi-download"></i></button>
+        </div>
+        <canvas id="wastePctChart"></canvas>
+        <div id="trend-label" class="mt-2 small text-muted"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-3 mb-3">
+    <div class="col-12 col-lg-6">
+      <div class="chart-container">
+        <div class="d-flex justify-content-between mb-2">
+          <strong>Waste per Estimated Diner (g/event)</strong>
+          <button class="btn btn-sm btn-outline-secondary" onclick="exportChartPng('gpdChart','waste_per_diner')"><i class="bi bi-download"></i></button>
+        </div>
+        <canvas id="gpdChart"></canvas>
+      </div>
+    </div>
+    <div class="col-12 col-lg-6">
+      <div class="chart-container">
+        <strong>Meal-Type Comparison (avg waste %)</strong>
+        <canvas id="mealTypeCompChart" class="mt-2"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Weekday heatmap -->
+  <div class="card mb-3">
+    <div class="card-header"><strong>Weekday × Meal-Type Heatmap (avg waste %)</strong></div>
+    <div class="card-body p-2">
+      <div class="table-responsive" id="heatmap-container">
+        <p class="text-muted">Loading...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Best / worst days -->
+  <div class="row g-3 mb-3">
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-header text-success"><strong><i class="bi bi-trophy me-1"></i>Best 5 Days</strong></div>
+        <div class="card-body p-0"><div id="best-days-list" class="list-group list-group-flush"></div></div>
+      </div>
+    </div>
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-header text-danger"><strong><i class="bi bi-exclamation-triangle me-1"></i>Worst 5 Days</strong></div>
+        <div class="card-body p-0"><div id="worst-days-list" class="list-group list-group-flush"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     ADD MEAL PAGE
+     ============================================================ -->
+<section class="page-section" id="page-add-meal">
+  <h4 class="mb-3"><i class="bi bi-plus-circle me-2"></i>Add Meal</h4>
+  <div class="card">
+    <div class="card-body">
+      <form id="add-meal-form" onsubmit="submitMeal(event)">
+        <div class="row g-3 mb-3">
+          <div class="col-sm-4">
+            <label class="form-label">Date <span class="text-danger">*</span></label>
+            <input type="date" id="am-date" class="form-control" required>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label">Meal Type <span class="text-danger">*</span></label>
+            <select id="am-meal-type" class="form-select" required>
+              <option value="">Select...</option>
+            </select>
+          </div>
+          <div class="col-sm-4 d-flex align-items-end">
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="showAddMealTypeModal()">
+              <i class="bi bi-plus"></i> Add new meal type
+            </button>
+          </div>
+        </div>
+
+        <!-- Dish rows -->
+        <label class="form-label fw-semibold">Dishes Served</label>
+        <div id="dish-rows"></div>
+        <button type="button" class="btn btn-outline-primary btn-sm mb-3" onclick="addDishRow()">
+          <i class="bi bi-plus"></i> Add dish
+        </button>
+        <div class="mb-3">
+          <strong>Total served: <span id="am-total-served" class="text-primary">0.000</span> kg</strong>
+        </div>
+
+        <hr>
+        <div class="row g-3 mb-3">
+          <div class="col-sm-4">
+            <label class="form-label">Total Plate Waste
+              <i class="bi bi-info-circle info-icon" title="Total weight of mixed bin waste"></i>
+            </label>
+            <div class="input-group">
+              <input type="number" id="am-waste" class="form-control" step="0.001" min="0" placeholder="0.000">
+              <span class="input-group-text">kg</span>
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label">Estimated Events
+              <i class="bi bi-info-circle info-icon" title="Estimated plate-dump events, not exact headcount"></i>
+            </label>
+            <input type="number" id="am-events" class="form-control" min="0" placeholder="e.g. 95">
+          </div>
+          <div class="col-sm-4">
+            <label class="form-label">Count Method</label>
+            <select id="am-count-method" class="form-select">
+              <option value="manual">Manual</option>
+              <option value="load_cell_jumps">Load Cell Jumps</option>
+              <option value="mess_staff_estimate">Mess Staff Estimate</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <button type="button" class="btn btn-outline-warning btn-sm" onclick="useLiveSensor()">
+            <i class="bi bi-wifi me-1"></i>Use Live Sensor Reading
+          </button>
+          <span id="sensor-status" class="ms-2 small text-muted"></span>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Notes</label>
+          <input type="text" id="am-notes" class="form-control" placeholder="Optional notes">
+        </div>
+
+        <button type="submit" class="btn btn-success"><i class="bi bi-check-lg me-1"></i>Save Meal</button>
+      </form>
+
+      <!-- Result after save -->
+      <div id="am-result" class="mt-3 d-none">
+        <div class="alert alert-success">
+          <strong>Meal saved!</strong>
+          <div id="am-result-detail" class="mt-1 small"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Add Meal Type Modal -->
+<div class="modal fade" id="addMealTypeModal" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content">
+      <div class="modal-header"><h6 class="modal-title">New Meal Type</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="new-mt-name" class="form-control mb-2" placeholder="e.g. Late-night Snack">
+        <input type="time" id="new-mt-time" class="form-control mb-2" placeholder="Typical start time">
+        <input type="number" id="new-mt-order" class="form-control" placeholder="Sort order (e.g. 5)" min="0">
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary btn-sm" onclick="saveNewMealType()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     UPLOAD TIMETABLE PAGE
+     ============================================================ -->
+<section class="page-section" id="page-upload">
+  <h4 class="mb-3"><i class="bi bi-upload me-2"></i>Upload Timetable</h4>
+
+  <div class="mb-3">
+    <a href="/api/timetable/template.csv" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-download me-1"></i>Download Template CSV
+    </a>
+  </div>
+
+  <!-- Step 1: Choose file -->
+  <div class="upload-step active card p-3 mb-3" id="upload-step-1">
+    <h6>Step 1: Choose File</h6>
+    <input type="file" id="upload-file" class="form-control mb-2" accept=".csv,.xlsx">
+    <button class="btn btn-primary btn-sm" onclick="previewUpload()">
+      <i class="bi bi-eye me-1"></i>Preview & Validate
+    </button>
+  </div>
+
+  <!-- Step 2: Preview -->
+  <div class="upload-step card p-3 mb-3" id="upload-step-2">
+    <h6>Step 2: Preview (first 20 rows)</h6>
+    <div id="upload-new-items" class="mb-2"></div>
+    <div class="table-responsive mb-2">
+      <table class="table table-sm table-bordered" id="upload-preview-table">
+        <thead class="table-light"><tr id="upload-preview-head"></tr></thead>
+        <tbody id="upload-preview-body"></tbody>
+      </table>
+    </div>
+    <div id="upload-errors" class="mb-2"></div>
+    <div class="d-flex gap-2">
+      <button class="btn btn-success btn-sm" onclick="confirmUpload()">
+        <i class="bi bi-check-lg me-1"></i>Confirm Import
+      </button>
+      <button class="btn btn-outline-secondary btn-sm" onclick="resetUpload()">Cancel</button>
+    </div>
+  </div>
+
+  <!-- Step 3: Result -->
+  <div class="upload-step card p-3 mb-3" id="upload-step-3">
+    <h6>Step 3: Result</h6>
+    <div id="upload-result"></div>
+    <button class="btn btn-outline-primary btn-sm mt-2" onclick="resetUpload()">Upload Another</button>
+  </div>
+
+  <!-- Upload history -->
+  <div class="card">
+    <div class="card-header"><strong>Upload History</strong></div>
+    <div class="card-body p-0">
+      <table class="table table-sm mb-0">
+        <thead class="table-light">
+          <tr><th>ID</th><th>File</th><th>Uploaded</th><th>OK</th><th>Failed</th><th>Action</th></tr>
+        </thead>
+        <tbody id="batch-history-tbody">
+          <tr><td colspan="6" class="text-center text-muted py-2">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     MEALS HISTORY PAGE
+     ============================================================ -->
+<section class="page-section" id="page-meals">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h4 class="mb-0 me-auto"><i class="bi bi-table me-2"></i>Meals</h4>
+    <input type="date" id="ml-from" class="form-control form-control-sm" style="width:145px">
+    <span class="text-muted">to</span>
+    <input type="date" id="ml-to" class="form-control form-control-sm" style="width:145px">
+    <select id="ml-meal-type" class="form-select form-select-sm" style="width:145px">
+      <option value="">All types</option>
+    </select>
+    <button class="btn btn-sm btn-primary" onclick="loadMeals()"><i class="bi bi-funnel"></i></button>
+    <a id="meals-export-btn" href="/api/export/meals.csv" class="btn btn-sm btn-outline-success">
+      <i class="bi bi-filetype-csv"></i> Export
+    </a>
+  </div>
+
+  <div class="card">
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Date</th><th>Meal</th><th>Served (kg)</th><th>Waste (kg)</th>
+              <th>Waste %</th><th>Events</th><th>g/event</th><th>Source</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="meals-tbody">
+            <tr><td colspan="9" class="text-center text-muted py-3">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card-footer d-flex justify-content-between align-items-center">
+      <small id="meals-count" class="text-muted"></small>
+      <div id="meals-pagination" class="d-flex gap-1"></div>
+    </div>
+  </div>
+
+  <!-- Meal detail drawer (offcanvas) -->
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="mealDrawer" style="width:420px">
+    <div class="offcanvas-header">
+      <h5 class="offcanvas-title" id="mealDrawerTitle">Meal Detail</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+    </div>
+    <div class="offcanvas-body" id="mealDrawerBody">Loading...</div>
+  </div>
+</section>
+
+<!-- ============================================================
+     DISH INSIGHTS PAGE
+     ============================================================ -->
+<section class="page-section" id="page-dish-insights">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h4 class="mb-0 me-auto"><i class="bi bi-bar-chart-steps me-2"></i>Dish Insights</h4>
+    <input type="date" id="di-from" class="form-control form-control-sm" style="width:145px">
+    <span class="text-muted">to</span>
+    <input type="date" id="di-to" class="form-control form-control-sm" style="width:145px">
+    <button class="btn btn-sm btn-primary" onclick="loadDishInsights()"><i class="bi bi-funnel"></i> Filter</button>
+  </div>
+
+  <div class="honesty-panel p-2 mb-3 small">
+    <i class="bi bi-info-circle me-1"></i>
+    <strong>This shows association, not proof of cause.</strong>
+    All plate waste is mixed in one bin — we cannot tell which dish caused it.
+  </div>
+
+  <!-- Vessel leftover ranking -->
+  <div class="card mb-3">
+    <div class="card-header"><strong>Dish Vessel Leftover Ranking</strong>
+      <small class="text-muted ms-2">(leftover kg ÷ served kg per dish)</small>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover mb-0">
+          <thead class="table-light">
+            <tr><th>Dish</th><th>Category</th><th>Meals (n)</th><th>Leftover %</th><th>Total Leftover (kg)</th></tr>
+          </thead>
+          <tbody id="dish-leftover-tbody">
+            <tr><td colspan="5" class="text-center text-muted py-3">Loading...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Suggestions -->
+  <div class="card mb-3">
+    <div class="card-header text-warning bg-dark"><strong><i class="bi bi-lightbulb me-1"></i>Suggested Serving Adjustments</strong></div>
+    <div class="card-body" id="dish-suggestions">Loading...</div>
+  </div>
+</section>
+
+<!-- ============================================================
+     ALERTS PAGE
+     ============================================================ -->
+<section class="page-section" id="page-alerts">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+    <h4 class="mb-0 me-auto"><i class="bi bi-bell me-2"></i>Alerts</h4>
+    <select id="al-status" class="form-select form-select-sm" style="width:140px" onchange="loadAlerts()">
+      <option value="open">Open</option>
+      <option value="resolved">Resolved</option>
+      <option value="all">All</option>
+    </select>
+  </div>
+  <div class="card">
+    <div class="card-body p-0">
+      <table class="table table-sm table-hover mb-0">
+        <thead class="table-light">
+          <tr><th>ID</th><th>Type</th><th>Meal</th><th>Message</th><th>Created</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody id="alerts-tbody">
+          <tr><td colspan="7" class="text-center text-muted py-3">Loading...</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card-footer">
+      <small id="alerts-count" class="text-muted"></small>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================
+     SETTINGS PAGE
+     ============================================================ -->
+<section class="page-section" id="page-settings">
+  <h4 class="mb-3"><i class="bi bi-gear me-2"></i>Settings</h4>
+  <div class="row g-3">
+    <!-- Alert thresholds -->
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-header"><strong>Alert Thresholds</strong></div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-label">High Waste % Threshold
+              <i class="bi bi-info-circle info-icon" title="Alert fires when waste % exceeds this value"></i>
+            </label>
+            <div class="input-group">
+              <input type="number" id="s-pct-threshold" class="form-control" step="0.1" min="0" max="100">
+              <span class="input-group-text">%</span>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">High Waste g/event Threshold</label>
+            <div class="input-group">
+              <input type="number" id="s-gpd-threshold" class="form-control" step="1" min="0">
+              <span class="input-group-text">g</span>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Min Sample Size for Dish Ranking</label>
+            <input type="number" id="s-min-sample" class="form-control" step="1" min="1">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Cost per kg of food (₹)
+              <i class="bi bi-info-circle info-icon" title="Used to estimate approximate value of food wasted"></i>
+            </label>
+            <div class="input-group">
+              <span class="input-group-text">₹</span>
+              <input type="number" id="s-cost-per-kg" class="form-control" step="1" min="0">
+            </div>
+          </div>
+          <button class="btn btn-primary btn-sm" onclick="saveSettings()">
+            <i class="bi bi-save me-1"></i>Save Settings
+          </button>
+          <div id="settings-result" class="mt-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Meal types management -->
+    <div class="col-md-6">
+      <div class="card h-100">
+        <div class="card-header"><strong>Manage Meal Types</strong></div>
+        <div class="card-body p-0">
+          <table class="table table-sm mb-0">
+            <thead class="table-light">
+              <tr><th>Name</th><th>Start Time</th><th>Order</th><th>Active</th><th></th></tr>
+            </thead>
+            <tbody id="settings-mt-tbody">
+              <tr><td colspan="5" class="text-center text-muted py-2">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-outline-primary btn-sm" onclick="showAddMealTypeModal()">
+            <i class="bi bi-plus"></i> Add Meal Type
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sensor reference info -->
+    <div class="col-12">
+      <div class="card">
+        <div class="card-header"><strong>Sensor Reference (read-only)</strong></div>
+        <div class="card-body">
+          <div class="row g-2">
+            <div class="col-sm-4">
+              <label class="form-label small">Plate event weight threshold (g)</label>
+              <input type="number" id="s-plate-weight" class="form-control form-control-sm" readonly>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small">Settling time (ms)</label>
+              <input type="number" id="s-settling-ms" class="form-control form-control-sm" readonly>
+            </div>
+            <div class="col-sm-4">
+              <label class="form-label small">Demo Mode</label>
+              <select id="s-demo-mode" class="form-select form-select-sm">
+                <option value="false">Off</option>
+                <option value="true">On</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div><!-- end container-fluid -->
+
+<footer>
+  Prototype for academic demonstration. Event counts are estimates. Menu associations do not prove cause.
+  &nbsp;|&nbsp; Mess Food Optimisation Tracker &copy; 2024
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="/static/js/app.js"></script>
+</body>
+</html>

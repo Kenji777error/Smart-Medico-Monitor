@@ -1,0 +1,148 @@
+/* ---------------------------------------------------------------
+   style.css — Mess Food Optimisation Tracker
+   Clean, professional, Bootstrap 5 base with custom overrides
+   --------------------------------------------------------------- */
+
+/* ---- Root colour tokens ---- */
+:root {
+    --color-good:    #198754;   /* Bootstrap success green */
+    --color-watch:   #fd7e14;   /* Bootstrap orange */
+    --color-bad:     #dc3545;   /* Bootstrap danger red */
+    --color-neutral: #6c757d;
+    --sidebar-width: 220px;
+    --topbar-height: 56px;
+}
+
+/* ---- Body & layout ---- */
+body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #f8f9fa;
+    color: #212529;
+}
+
+/* ---- Navbar ---- */
+.navbar-brand {
+    font-weight: 700;
+    letter-spacing: -0.3px;
+}
+
+.nav-link.active {
+    font-weight: 600;
+    border-bottom: 2px solid #fff;
+}
+
+/* ---- Page sections (SPA) ---- */
+.page-section { display: none; }
+.page-section.active { display: block; }
+
+/* ---- KPI Cards ---- */
+.kpi-card {
+    border-radius: 12px;
+    border: none;
+    box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    transition: box-shadow .2s;
+}
+.kpi-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,.12); }
+.kpi-value {
+    font-size: 2rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+.kpi-label {
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    color: var(--color-neutral);
+}
+
+/* ---- Status badges ---- */
+.badge-good    { background: var(--color-good);    color: #fff; }
+.badge-watch   { background: var(--color-watch);   color: #fff; }
+.badge-bad     { background: var(--color-bad);     color: #fff; }
+.badge-neutral { background: var(--color-neutral); color: #fff; }
+
+/* ---- Trend arrows ---- */
+.trend-up   { color: var(--color-bad);   }
+.trend-down { color: var(--color-good);  }
+
+/* ---- Honesty panel ---- */
+.honesty-panel {
+    background: #fff3cd;
+    border-left: 4px solid #ffc107;
+    border-radius: 6px;
+    font-size: .85rem;
+}
+
+/* ---- Simulated data badge ---- */
+.badge-simulated {
+    background: #6f42c1;
+    color: #fff;
+    font-size: .7rem;
+    vertical-align: middle;
+}
+
+/* ---- Charts ---- */
+.chart-container {
+    position: relative;
+    background: #fff;
+    border-radius: 12px;
+    padding: 1rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,.08);
+}
+.chart-container canvas { max-height: 320px; }
+
+/* ---- Heatmap table ---- */
+.heatmap-table td {
+    width: 80px;
+    text-align: center;
+    font-size: .8rem;
+    font-weight: 600;
+    border-radius: 4px;
+    transition: opacity .2s;
+}
+
+/* ---- Upload steps ---- */
+.upload-step { display: none; }
+.upload-step.active { display: block; }
+
+/* ---- Loading spinner overlay ---- */
+.loading-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(255,255,255,.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+    z-index: 10;
+}
+
+/* ---- Empty state ---- */
+.empty-state {
+    text-align: center;
+    padding: 3rem 1rem;
+    color: var(--color-neutral);
+}
+.empty-state i { font-size: 3rem; margin-bottom: .75rem; }
+
+/* ---- Tooltip info icon ---- */
+.info-icon {
+    cursor: help;
+    color: var(--color-neutral);
+    font-size: .85rem;
+}
+
+/* ---- Footer ---- */
+footer {
+    font-size: .78rem;
+    color: var(--color-neutral);
+    border-top: 1px solid #dee2e6;
+    padding: .75rem 1rem;
+    text-align: center;
+}
+
+/* ---- Responsive tweaks ---- */
+@media (max-width: 576px) {
+    .kpi-value { font-size: 1.5rem; }
+    .chart-container canvas { max-height: 220px; }
+}
