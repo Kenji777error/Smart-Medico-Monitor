@@ -1,0 +1,156 @@
+{% extends 'layout.html' %}
+{% from '_macros.html' import stat_tile, status_badge, adherence_meter %}
+{% block title %}My Dashboard{% endblock %}
+{% block actions %}
+  <span class="text-secondary small d-none d-md-inline"><i class="bi bi-calendar3"></i> {{ now.strftime('%A, %d %B %Y') }}</span>
+{% endblock %}
+{% block content %}
+<div class="hero-card mb-4">
+  <div>
+    <div class="hero-hello">Hi {{ patient.name.split()[0] }} 👋</div>
+    <div class="hero-sub">Bed {{ patient.bed }} · your nurse is {{ patient.nurse.name }}</div>
+  </div>
+  <div class="hero-next">
+    {% if next_dose %}
+      <div class="tiny-label text-white-50">Next dose</div>
+      <div class="hero-time">{{ next_dose.at.strftime('%H:%M') }}
+        <span class="hero-countdown" data-at="{{ next_dose.at.isoformat() }}"></span></div>
+      <div class="hero-med"><i class="bi bi-capsule"></i> {{ next_dose.schedule.medicine_name }} · compartment {{ next_dose.schedule.slot }}
+        {% if next_dose.status in ('triggered', 'beeping', 'due') %}<strong class="ms-1">· your box is lit now, take it!</strong>{% endif %}</div>
+    {% else %}
+      <div class="tiny-label text-white-50">Next dose</div>
+      <div class="hero-time">All done for today <i class="bi bi-stars"></i></div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="tile-grid mb-4">
+  {{ stat_tile('Taken today', summary.today_taken ~ ' / ' ~ summary.today_total, 'bi-check2-circle', 'doses') }}
+  {{ stat_tile('Streak', summary.streak ~ ' day' ~ ('' if summary.streak == 1 else 's'), 'bi-fire', 'without a missed dose') }}
+  {{ stat_tile('7-day adherence', (summary.adherence_7 ~ '%') if summary.adherence_7 is not none else '-', 'bi-graph-up', 'doses taken') }}
+  {{ stat_tile('30-day adherence', (summary.adherence_30 ~ '%') if summary.adherence_30 is not none else '-', 'bi-calendar2-check',
+               summary.taken ~ ' taken · ' ~ summary.missed ~ ' missed') }}
+  {{ stat_tile('Avg response', (summary.avg_response_min ~ ' min') if summary.avg_response_min is not none else '-', 'bi-stopwatch',
+               'from box lighting up to opening') }}
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-5" id="today">
+    <div class="panel h-100">
+      <div class="panel-head"><h2>Today's doses</h2></div>
+      {% if doses %}
+      <ol class="timeline">
+        {% for d in doses %}
+        <li class="tl-{{ d.status }}">
+          <span class="time-chip">{{ d.at.strftime('%H:%M') }}</span>
+          <div class="flex-grow-1">
+            <strong>{{ d.schedule.medicine_name }}</strong>
+            <div class="small text-secondary">Compartment {{ d.schedule.slot }}{% if d.schedule.dose_note %} · {{ d.schedule.dose_note }}{% endif %}</div>
+          </div>
+          {% if d.status == 'upcoming' %}<span class="st-badge st-idle"><i class="bi bi-hourglass"></i>Upcoming</span>
+          {% elif d.status == 'idle' %}<span class="st-badge st-idle" title="The box didn't report this dose (box offline, or the schedule was added later)"><i class="bi bi-question-circle"></i>Not recorded</span>
+          {% else %}{{ status_badge(d.status) }}{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}<p class="empty">No medicines scheduled today.</p>{% endif %}
+    </div>
+  </div>
+  <div class="col-lg-7" id="trends">
+    <div class="panel h-100">
+      <div class="panel-head">
+        <h2>My doses per day</h2>
+        <div class="d-flex gap-2 align-items-center">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Date range">
+            {% for d in [7, 14, 30] %}
+            <input type="radio" class="btn-check" name="days" id="days-{{ d }}" value="{{ d }}" {{ 'checked' if d == 14 }}>
+            <label class="btn btn-outline-secondary" for="days-{{ d }}">{{ d }}d</label>
+            {% endfor %}
+          </div>
+          <button class="btn btn-sm btn-link" data-table-toggle="chart-daily">Table</button>
+        </div>
+      </div>
+      <div class="legend" id="legend-chart-daily"></div>
+      <div class="chart-box"><canvas id="chart-daily" role="img" aria-label="My doses taken and missed per day"></canvas></div>
+      <div class="chart-table d-none" id="chart-daily-table"></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-head"><div><h2>When I miss doses</h2><div class="panel-sub">By time of day</div></div>
+        <button class="btn btn-sm btn-link" data-table-toggle="chart-hourly">Table</button></div>
+      <div class="legend" id="legend-chart-hourly"></div>
+      <div class="chart-box"><canvas id="chart-hourly" role="img" aria-label="My doses by hour of day"></canvas></div>
+      <div class="chart-table d-none" id="chart-hourly-table"></div>
+    </div>
+  </div>
+  <div class="col-lg-6" id="medicines">
+    <div class="panel h-100">
+      <div class="panel-head"><h2>My medicines</h2></div>
+      <ul class="list-clean">
+        {% for s in patient.schedules|sort(attribute='slot') if s.active and s.end_date >= now.date() %}
+        <li>
+          <span class="slot-chip">{{ s.slot }}</span>
+          <div class="flex-grow-1"><strong>{{ s.medicine_name }}</strong>
+            <div class="small text-secondary">{% if s.dose_note %}{{ s.dose_note }} · {% endif %}until {{ s.end_date.strftime('%d %b') }}</div></div>
+          <div class="text-end">{% for t in s.times.split(',') %}<span class="time-chip time-chip-sm">{{ t }}</span>{% endfor %}
+            <div class="small mt-1">{% for d in range(7) %}<span class="day-dot {{ 'on' if d|string in s.days }}">{{ 'MTWTFSS'[d] }}</span>{% endfor %}</div></div>
+        </li>
+        {% else %}<li class="empty">No active medicines.</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="panel mt-4">
+  <div class="panel-head"><h2>Recent history</h2></div>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle mb-0">
+    <thead><tr><th>When</th><th>Medicine</th><th>Compartment</th><th>Result</th><th>Response</th></tr></thead>
+    <tbody>
+      {% for r in history %}
+      <tr><td class="tabnum">{{ r.scheduled_time.strftime('%d %b %H:%M') }}</td><td>{{ r.schedule.medicine_name }}</td>
+        <td>{{ r.schedule.slot }}</td><td>{{ status_badge(r.status) }}</td>
+        <td class="tabnum">{% if r.triggered_at and r.accessed_at %}{{ ((r.accessed_at - r.triggered_at).total_seconds() / 60)|round(1) }} min{% else %}-{% endif %}</td></tr>
+      {% else %}<tr><td colspan="5" class="empty">No doses recorded yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+(function () {
+  const url = {{ url_for('portal.data')|tojson }};
+  function load() {
+    const days = document.querySelector('input[name=days]:checked').value;
+    fetch(url + '?days=' + days).then(r => r.json()).then(d => {
+      MM.dailyChart('chart-daily', d);
+      MM.hourlyChart('chart-hourly', d);
+    });
+  }
+  document.querySelectorAll('input[name=days]').forEach(r => r.addEventListener('change', load));
+  load();
+
+  // Live countdown to the next dose; reload when it's due so the status updates
+  const cd = document.querySelector('.hero-countdown');
+  if (cd) {
+    const at = new Date(cd.dataset.at);
+    const tick = () => {
+      const s = Math.round((at - new Date()) / 1000);
+      if (s <= 0) { cd.textContent = '· now'; return; }
+      const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), sec = s % 60;
+      cd.textContent = '· in ' + (h ? h + 'h ' : '') + (h || m ? m + 'm ' : '') + (h ? '' : sec + 's');
+    };
+    tick(); setInterval(tick, 1000);
+  }
+  // Refresh every 30 s so a dose taken at the box shows up here
+  setInterval(() => location.reload(), 30000);
+})();
+</script>
+{% endblock %}

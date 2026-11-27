@@ -1,0 +1,13 @@
+{% extends 'layout.html' %}
+{% from '_form.html' import render_form %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+{% if schedule %}
+<p class="lead-sub">
+  Slot {{ schedule.slot }} · {{ schedule.medicine_name }} ·
+  {{ schedule.reminders|length }} dose{{ '' if schedule.reminders|length == 1 else 's' }} recorded so far.
+  Past doses keep their original times; changes apply from the next dose.
+</p>
+{% endif %}
+{{ render_form(form, request.args.get('next') or url_for('schedules.dashboard')) }}
+{% endblock %}

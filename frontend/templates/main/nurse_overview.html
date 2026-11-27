@@ -1,0 +1,106 @@
+{% extends 'layout.html' %}
+{% from '_macros.html' import stat_tile, status_badge, alert_type, alert_actions, adherence_meter %}
+{% block title %}My Patients{% endblock %}
+{% block actions %}
+  <span class="text-secondary small d-none d-md-inline"><i class="bi bi-calendar3"></i> {{ now.strftime('%A, %d %B %Y') }}</span>
+{% endblock %}
+{% block content %}
+<p class="lead-sub">Hello {{ current_user.name.split()[0] }}. Everything here is about the
+  {{ stats.patients }} patient{{ '' if stats.patients == 1 else 's' }} assigned to you.</p>
+
+<div class="tile-grid mb-4">
+  {{ stat_tile('My patients', stats.patients, 'bi-people', 'assigned to you', url_for('main.patients')) }}
+  {{ stat_tile('Open alerts', stats.open_alerts, 'bi-exclamation-triangle', 'need your attention', url_for('nurse.dashboard')) }}
+  {{ stat_tile('Doses today', stats.taken_today ~ ' / ' ~ stats.doses_today, 'bi-check2-circle',
+               (stats.adherence_today ~ '% taken') if stats.adherence_today is not none else 'nothing due yet') }}
+  {{ stat_tile('7-day adherence', (stats.adherence_week ~ '%') if stats.adherence_week is not none else '-', 'bi-graph-up',
+               'across your patients', url_for('main.stats')) }}
+  {{ stat_tile('Avg response', (stats.avg_response_min ~ ' min') if stats.avg_response_min is not none else '-',
+               'bi-stopwatch', 'light on to box opened, 7 days') }}
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="panel h-100">
+      <div class="panel-head"><div><h2>My patients' doses · last 7 days</h2><div class="panel-sub">Taken vs missed per day</div></div>
+        <button class="btn btn-sm btn-link" data-table-toggle="chart-daily">Show table</button></div>
+      <div class="legend" id="legend-chart-daily"></div>
+      <div class="chart-box"><canvas id="chart-daily" role="img" aria-label="Doses per day for my patients"></canvas></div>
+      <div class="chart-table d-none" id="chart-daily-table"></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="panel h-100">
+      <div class="panel-head"><div><h2>Missed-dose rate</h2><div class="panel-sub">Per patient, last 7 days</div></div>
+        <button class="btn btn-sm btn-link" data-table-toggle="chart-missed">Show table</button></div>
+      <div class="chart-box"><canvas id="chart-missed" role="img" aria-label="Missed-dose rate per patient"></canvas></div>
+      <div class="chart-table d-none" id="chart-missed-table"></div>
+    </div>
+  </div>
+</div>
+
+<div class="panel mb-4">
+  <div class="panel-head"><h2>Patient status</h2>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('nurse.dashboard') }}"><i class="bi bi-broadcast"></i> Live board</a></div>
+  <div class="table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Bed</th><th>Patient</th><th>Slot 1</th><th>Slot 2</th><th>Today</th><th>Alerts</th><th style="min-width:170px">7-day adherence</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      <tr class="clickable" onclick="location.href='{{ url_for('main.patient_detail', patient_id=r.p.id) }}'">
+        <td>{{ r.p.bed }}</td><td><strong>{{ r.p.name }}</strong></td>
+        <td>{{ status_badge(r.slots[1]) }}</td><td>{{ status_badge(r.slots[2]) }}</td>
+        <td class="tabnum">{{ r.taken_today }} / {{ r.due_today }}</td>
+        <td>{% if r.open_alerts %}<span class="st-badge st-critical"><i class="bi bi-exclamation-circle"></i>{{ r.open_alerts }}</span>{% else %}-{% endif %}</td>
+        <td>{{ adherence_meter(r.adherence) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="7" class="empty">No patients are assigned to you yet. Ask an administrator.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-head"><h2>Coming up today</h2></div>
+      {% if upcoming %}
+      <ul class="list-clean">
+        {% for d in upcoming %}
+        <li><span class="time-chip">{{ d.at.strftime('%H:%M') }}</span>
+          <div class="flex-grow-1"><strong>{{ d.patient.name }}</strong>
+            <div class="small text-secondary">Bed {{ d.patient.bed }} · Slot {{ d.schedule.slot }} · {{ d.schedule.medicine_name }}</div></div></li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="empty">No more doses today.</p>{% endif %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-head"><h2>Active alerts</h2></div>
+      {% if alerts %}
+      <ul class="list-clean">
+        {% for a in alerts %}
+        <li class="flex-wrap"><div class="flex-grow-1"><strong>{{ a.patient.name }}</strong> {{ status_badge(a.status) }}
+          <div class="small text-secondary">{{ alert_type(a.type) }} · {{ a.created_at.strftime('%d %b %H:%M') }}</div></div>
+          {{ alert_actions(a) }}</li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="empty"><i class="bi bi-check2-circle"></i> No active alerts.</p>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+fetch({{ url_for('main.stats_data', days=7)|tojson }}).then(r => r.json()).then(d => {
+  MM.dailyChart('chart-daily', d);
+  const m = [...d.patients].sort((a, b) => b.missed_rate - a.missed_rate);
+  MM.hbar('chart-missed', m.map(p => p.name), m.map(p => p.missed_rate), 'Missed rate', v => v + '%');
+});
+</script>
+{% endblock %}

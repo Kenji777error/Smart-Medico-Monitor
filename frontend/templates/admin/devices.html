@@ -1,0 +1,47 @@
+{% extends 'layout.html' %}
+{% block title %}Devices{% endblock %}
+{% block actions %}
+  <input type="search" class="form-control form-control-sm search" placeholder="Search…" data-filter="#tbl">
+  <a href="{{ url_for('admin.admin_devices.create_device') }}" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-plus-lg"></i> Add device</a>
+{% endblock %}
+{% block content %}
+<p class="lead-sub">A box shows <strong>Online</strong> while it polls the server (every 5 s). Use the
+  <i class="bi bi-lightbulb"></i> buttons to light a slot right now for testing.</p>
+<div class="panel"><div class="table-responsive">
+<table class="table table-hover align-middle mb-0" id="tbl">
+  <thead><tr><th>ID</th><th>Name</th><th>Connection</th><th>Assigned to</th><th>API key</th><th>Test</th></tr></thead>
+  <tbody>
+    {% for device in devices %}
+    {% set s = seen.get(device.id) %}
+    <tr data-row>
+      <td class="tabnum">{{ device.id }}</td>
+      <td><i class="bi bi-cpu text-secondary"></i> {{ device.name }}</td>
+      <td>
+        {% if s and s.ago < 30 %}<span class="st-badge st-good"><i class="bi bi-wifi"></i>Online</span>
+        {% elif s %}<span class="st-badge st-warning"><i class="bi bi-wifi-off"></i>Offline</span>
+        {% else %}<span class="st-badge st-idle"><i class="bi bi-dash-circle"></i>Never seen</span>{% endif %}
+        {% if s %}<div class="small text-secondary">{{ s.ago }}s ago · {{ s.ip }}</div>{% endif %}
+      </td>
+      <td>{% if device.patient %}<a href="{{ url_for('main.patient_detail', patient_id=device.patient.id) }}">{{ device.patient.name }}</a>
+          {% else %}<span class="st-badge st-idle"><i class="bi bi-dash-circle"></i>Spare</span>{% endif %}</td>
+      <td>
+        <code class="api-key" data-key="{{ device.api_key }}">••••••••{{ device.api_key[-4:] }}</code>
+        <button type="button" class="btn btn-sm btn-link p-0 ms-1" onclick="const c=this.previousElementSibling;c.textContent=c.textContent.startsWith('•')?c.dataset.key:'••••••••'+c.dataset.key.slice(-4)">show</button>
+      </td>
+      <td>
+        {% if device.patient %}
+        <form method="POST" action="{{ url_for('admin.admin_devices.test_reminder', device_id=device.id) }}" class="d-inline-flex gap-1">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          {% for slot in [1, 2] %}
+          <button name="slot" value="{{ slot }}" class="btn btn-sm btn-outline-primary" title="Light slot {{ slot }} now">
+            <i class="bi bi-lightbulb"></i> {{ slot }}</button>
+          {% endfor %}
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div></div>
+{% endblock %}

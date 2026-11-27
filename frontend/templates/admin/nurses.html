@@ -1,0 +1,47 @@
+{% extends 'layout.html' %}
+{% block title %}Nurses{% endblock %}
+{% block actions %}
+  <input type="search" class="form-control form-control-sm search" placeholder="Search…" data-filter="#tbl">
+  <a href="{{ url_for('admin.admin_nurses.create_nurse') }}" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-plus-lg"></i> Add nurse</a>
+{% endblock %}
+{% block content %}
+{% if pending %}
+<div class="panel mb-4 pending-panel">
+  <div class="panel-head"><h2><i class="bi bi-hourglass-split"></i> Sign-up requests <span class="count">{{ pending|length }}</span></h2></div>
+  <ul class="list-clean">
+    {% for n in pending %}
+    <li class="flex-wrap">
+      <span class="avatar">{{ n.name[:1] }}</span>
+      <div class="flex-grow-1"><strong>{{ n.name }}</strong><div class="small text-secondary">@{{ n.username }} · wants a nurse account</div></div>
+      <form method="POST" action="{{ url_for('admin.admin_nurses.approve', nurse_id=n.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-success"><i class="bi bi-check2"></i> Approve</button>
+      </form>
+      <form method="POST" action="{{ url_for('admin.admin_nurses.reject', nurse_id=n.id) }}"
+            onsubmit='return confirm({{ ("Reject the sign-up request from " ~ n.name ~ "?")|tojson }})'>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x"></i> Reject</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</div>
+{% endif %}
+<div class="panel"><div class="table-responsive">
+<table class="table table-hover align-middle mb-0" id="tbl">
+  <thead><tr><th>ID</th><th>Name</th><th>Username</th><th>Role</th><th>Patients</th><th></th></tr></thead>
+  <tbody>
+    {% for nurse in nurses %}
+    <tr data-row>
+      <td class="tabnum">{{ nurse.id }}</td>
+      <td><span class="avatar avatar-sm me-2">{{ nurse.name[:1] }}</span>{{ nurse.name }}</td>
+      <td>@{{ nurse.username }}</td>
+      <td>{% if nurse.is_admin %}<span class="st-badge st-due"><i class="bi bi-shield-lock"></i>Admin</span>{% else %}Nurse{% endif %}</td>
+      <td>{{ nurse.patients|length }}</td>
+      <td class="text-end">{% if not nurse.is_admin %}<a class="btn btn-sm btn-link" href="{{ url_for('nurse.dashboard', nurse_id=nurse.id) }}">Open board</a>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div></div>
+{% endblock %}

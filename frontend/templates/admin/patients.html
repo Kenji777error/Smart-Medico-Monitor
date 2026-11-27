@@ -1,0 +1,25 @@
+{% extends 'layout.html' %}
+{% block title %}Patients{% endblock %}
+{% block actions %}
+  <input type="search" class="form-control form-control-sm search" placeholder="Search…" data-filter="#tbl">
+  <a href="{{ url_for('admin.admin_patients.create_patient') }}" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-plus-lg"></i> Add patient</a>
+{% endblock %}
+{% block content %}
+<div class="panel"><div class="table-responsive">
+<table class="table table-hover align-middle mb-0" id="tbl">
+  <thead><tr><th>ID</th><th>Bed</th><th>Name</th><th>Nurse</th><th>Device</th><th>Schedules</th></tr></thead>
+  <tbody>
+    {% for patient in patients %}
+    <tr data-row class="clickable" onclick="location.href='{{ url_for('main.patient_detail', patient_id=patient.id) }}'">
+      <td class="tabnum">{{ patient.id }}</td>
+      <td>{{ patient.bed }}</td>
+      <td><strong>{{ patient.name }}</strong></td>
+      <td>{{ patient.nurse.name }}</td>
+      <td>{{ patient.device.name }}</td>
+      <td>{{ patient.schedules|selectattr('active')|list|length }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div></div>
+{% endblock %}

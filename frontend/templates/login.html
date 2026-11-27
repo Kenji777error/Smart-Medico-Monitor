@@ -1,0 +1,39 @@
+{% extends 'layout.html' %}
+{% block title %}Login{% endblock %}
+{% block auth_content %}
+<div class="auth-card">
+  <div class="text-center mb-4">
+    <div class="auth-logo"><i class="bi bi-capsule-pill"></i></div>
+    <h1 class="h4 mb-1">MedMonitor</h1>
+    <p class="text-secondary small mb-0">Smart pill box medication monitoring</p>
+  </div>
+  <form method="POST" novalidate>
+    {{ form.hidden_tag() }}
+    <div class="mb-3">
+      {{ form.username.label(class_='form-label') }}
+      {{ form.username(class_='form-control', autofocus=true, autocomplete='username') }}
+    </div>
+    <div class="mb-3">
+      {{ form.password.label(class_='form-label') }}
+      {{ form.password(class_='form-control', autocomplete='current-password') }}
+    </div>
+    <div class="form-check mb-3">
+      {{ form.remember(class_='form-check-input') }}
+      {{ form.remember.label(class_='form-check-label') }}
+    </div>
+    {{ form.submit(class_='btn btn-primary w-100') }}
+  </form>
+
+  <div class="auth-divider"><span>New here?</span></div>
+  <div class="d-grid gap-2">
+    <a href="{{ url_for('auth.signup_patient') }}" class="btn btn-outline-secondary signup-option">
+      <i class="bi bi-person-heart"></i>
+      <span><strong>I'm a patient</strong><small>Use the code from your nurse</small></span>
+    </a>
+    <a href="{{ url_for('auth.signup_nurse') }}" class="btn btn-outline-secondary signup-option">
+      <i class="bi bi-person-badge"></i>
+      <span><strong>I'm a nurse</strong><small>An admin approves new staff</small></span>
+    </a>
+  </div>
+</div>
+{% endblock %}

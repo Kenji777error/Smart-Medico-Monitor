@@ -1,10 +1,12 @@
 # Python
 venv/
+.venv/
 __pycache__/
 *.pyc
 *.pyo
 *.pyd
 .Python
+.pytest_cache/
 
 # Environment — contains DB password, never commit this
 .env
@@ -16,3 +18,9 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+
+# IoT firmware secrets (WiFi creds, API keys)
+iot/esp32_firmware/secrets.h
+
+# Installers
+*.exe

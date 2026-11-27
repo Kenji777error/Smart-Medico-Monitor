@@ -1,0 +1,141 @@
+{% extends 'layout.html' %}
+{% from '_macros.html' import status_badge, alert_type, alert_actions, stat_tile, adherence_meter, schedule_actions %}
+{% block title %}{{ patient.name }}{% endblock %}
+{% block actions %}
+  <a href="{{ url_for('main.patients') }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left"></i> All patients</a>
+  <a href="{{ url_for('schedules.create_schedule', patient_id=patient.id, next=request.path) }}" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Schedule</a>
+{% endblock %}
+{% block content %}
+<div class="profile-strip mb-4">
+  <span class="avatar avatar-lg">{{ patient.name[:1] }}</span>
+  <div>
+    <div class="h5 mb-0">{{ patient.name }}</div>
+    <div class="text-secondary small">
+      <i class="bi bi-hospital"></i> Bed {{ patient.bed }} ·
+      <i class="bi bi-person-badge"></i> {{ patient.nurse.name }} ·
+      <i class="bi bi-cpu"></i> {{ patient.device.name }}
+    </div>
+  </div>
+  <div class="ms-auto" style="min-width:200px">
+    <div class="tiny-label mb-1">30-day adherence</div>{{ adherence_meter(summary.adherence) }}
+  </div>
+</div>
+
+<div class="portal-strip mb-4">
+  <i class="bi bi-phone"></i>
+  {% if patient.account %}
+    <div class="flex-grow-1"><strong>Patient portal:</strong> registered as <code>@{{ patient.account.username }}</code>
+      <span class="text-secondary small">since {{ patient.account.created_at.strftime('%d %b %Y') }}</span></div>
+    <form method="POST" action="{{ url_for('main.patient_account', patient_id=patient.id) }}" class="d-flex gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="password" name="password" class="form-control form-control-sm" placeholder="New password" minlength="6" required autocomplete="new-password">
+      <button class="btn btn-sm btn-outline-secondary text-nowrap"><i class="bi bi-key"></i> Reset password</button>
+    </form>
+  {% else %}
+    <div class="flex-grow-1"><strong>Patient portal:</strong> not registered yet.
+      Either give them the sign-up code <code class="signup-code">{{ signup_code }}</code>
+      <span class="text-secondary small">("I'm a patient" on the login page)</span>, or create their login here:</div>
+    <form method="POST" action="{{ url_for('main.patient_account', patient_id=patient.id) }}" class="d-flex gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input name="username" class="form-control form-control-sm" placeholder="Username" required pattern="[A-Za-z0-9_.\-]{3,80}"
+             value="{{ patient.name.split()[0]|lower }}" autocomplete="off">
+      <input type="password" name="password" class="form-control form-control-sm" placeholder="Password" minlength="6" required autocomplete="new-password">
+      <button class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-person-plus"></i> Create login</button>
+    </form>
+  {% endif %}
+</div>
+
+<div class="tile-grid mb-4">
+  {{ stat_tile('Doses taken', summary.taken, 'bi-check2-circle', 'last 30 days') }}
+  {{ stat_tile('Doses missed', summary.missed, 'bi-x-circle', 'last 30 days') }}
+  {{ stat_tile('Avg response', (summary.avg_response_min ~ ' min') if summary.avg_response_min is not none else '-', 'bi-stopwatch', 'light on to box opened') }}
+  {{ stat_tile('Wrong-slot opens', summary.wrong_slot, 'bi-box-seam', 'last 30 days') }}
+</div>
+
+<div class="panel mb-4">
+  <div class="panel-head">
+    <h2>Daily doses · last 14 days</h2>
+    <button class="btn btn-sm btn-link" data-table-toggle="chart-daily">Show table</button>
+  </div>
+  <div class="legend" id="legend-daily"></div>
+  <div class="chart-box"><canvas id="chart-daily" aria-label="Doses taken and missed per day" role="img"></canvas></div>
+  <div class="chart-table d-none" id="chart-daily-table"></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="panel h-100">
+      <div class="panel-head"><h2>Medication schedule</h2></div>
+      {% if patient.schedules %}
+      <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Slot</th><th>Medicine</th><th>Times</th><th>Days</th><th>Period</th><th></th></tr></thead>
+        <tbody>
+        {% for s in patient.schedules|sort(attribute='slot') %}
+          <tr class="{{ 'text-secondary' if not s.active }}">
+            <td><span class="slot-chip">{{ s.slot }}</span></td>
+            <td><strong>{{ s.medicine_name }}</strong>{% if s.dose_note %}<div class="small text-secondary">{{ s.dose_note }}</div>{% endif %}</td>
+            <td>{% for t in s.times.split(',') %}<span class="time-chip time-chip-sm">{{ t }}</span>{% endfor %}</td>
+            <td class="small">{% for d in range(7) %}<span class="day-dot {{ 'on' if d|string in s.days }}">{{ 'MTWTFSS'[d] }}</span>{% endfor %}</td>
+            <td class="small tabnum">{{ s.start_date.strftime('%d %b') }} - {{ s.end_date.strftime('%d %b') }}</td>
+            <td class="text-end">{% if not s.active %}<span class="st-badge st-idle me-1"><i class="bi bi-pause-circle"></i>Paused</span>{% endif %}{{ schedule_actions(s) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<p class="empty">No schedules yet.</p>{% endif %}
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="panel h-100">
+      <div class="panel-head"><h2>Alerts</h2></div>
+      {% if alerts %}
+      <ul class="list-clean">
+        {% for a in alerts %}
+        <li class="flex-wrap">
+          <div class="flex-grow-1">
+            {{ alert_type(a.type) }} {{ status_badge(a.status) }}
+            <div class="small text-secondary">{{ a.created_at.strftime('%d %b %H:%M') }}
+              {% if a.res_nurse %}· resolved by {{ a.res_nurse.name }}{% elif a.ack_nurse %}· seen by {{ a.ack_nurse.name }}{% endif %}</div>
+          </div>
+          {% if a.status != 'resolved' %}{{ alert_actions(a) }}{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="empty">No alerts for this patient.</p>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="panel mt-4">
+  <div class="panel-head"><h2>Dose history</h2>
+    <input type="search" class="form-control form-control-sm search" placeholder="Filter…" data-filter="#history"></div>
+  <div class="table-responsive">
+  <table class="table table-sm align-middle mb-0" id="history">
+    <thead><tr><th>Scheduled</th><th>Medicine</th><th>Slot</th><th>Status</th><th>Response</th><th>Wrong slot</th></tr></thead>
+    <tbody>
+      {% for r in reminders %}
+      <tr data-row>
+        <td class="tabnum">{{ r.scheduled_time.strftime('%d %b %H:%M') }}</td>
+        <td>{{ r.schedule.medicine_name }}</td>
+        <td>{{ r.schedule.slot }}</td>
+        <td>{{ status_badge(r.status) }}</td>
+        <td class="tabnum">{% if r.triggered_at and r.accessed_at %}{{ ((r.accessed_at - r.triggered_at).total_seconds() / 60)|round(1) }} min{% else %}-{% endif %}</td>
+        <td>{{ r.wrong_slot_count or '-' }}</td>
+      </tr>
+      {% else %}<tr><td colspan="6" class="empty">No doses recorded yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+fetch({{ url_for('main.stats_data', days=14, patient_id=patient.id)|tojson }})
+  .then(r => r.json())
+  .then(d => MM.dailyChart('chart-daily', d));
+</script>
+{% endblock %}

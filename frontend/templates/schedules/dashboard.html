@@ -1,0 +1,34 @@
+{% extends 'layout.html' %}
+{% from '_macros.html' import schedule_actions %}
+{% block title %}Schedules{% endblock %}
+{% block actions %}
+  <input type="search" class="form-control form-control-sm search" placeholder="Search…" data-filter="#sched">
+  <a href="{{ url_for('schedules.create_schedule') }}" class="btn btn-sm btn-primary text-nowrap"><i class="bi bi-plus-lg"></i> New schedule</a>
+{% endblock %}
+{% block content %}
+<div class="panel">
+  <div class="table-responsive">
+  <table class="table table-hover align-middle mb-0" id="sched">
+    <thead><tr><th>Bed</th><th>Patient</th><th>Slot</th><th>Medicine</th><th>Times</th><th>Days</th><th>Period</th><th>State</th><th class="text-end">Actions</th></tr></thead>
+    <tbody>
+      {% for s in schedules %}
+      <tr data-row class="{{ 'text-secondary' if not s.active }}">
+        <td>{{ s.patient.bed }}</td>
+        <td><a href="{{ url_for('main.patient_detail', patient_id=s.patient.id) }}">{{ s.patient.name }}</a></td>
+        <td><span class="slot-chip">{{ s.slot }}</span></td>
+        <td><strong>{{ s.medicine_name }}</strong>{% if s.dose_note %}<div class="small text-secondary">{{ s.dose_note }}</div>{% endif %}</td>
+        <td>{% for t in s.times.split(',') %}<span class="time-chip time-chip-sm">{{ t }}</span>{% endfor %}</td>
+        <td class="small text-nowrap">{% for d in range(7) %}<span class="day-dot {{ 'on' if d|string in s.days }}">{{ 'MTWTFSS'[d] }}</span>{% endfor %}</td>
+        <td class="small tabnum text-nowrap">{{ s.start_date.strftime('%d %b') }} - {{ s.end_date.strftime('%d %b %Y') }}</td>
+        <td>{% if s.active %}<span class="st-badge st-good"><i class="bi bi-play-circle"></i>Active</span>
+            {% else %}<span class="st-badge st-idle"><i class="bi bi-pause-circle"></i>Paused</span>{% endif %}</td>
+        <td class="text-end">{{ schedule_actions(s) }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="9" class="empty">No schedules yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

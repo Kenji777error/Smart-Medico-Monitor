@@ -1,0 +1,90 @@
+{% extends 'layout.html' %}
+{% from '_macros.html' import stat_tile, status_badge, alert_type %}
+{% block title %}Main Menu{% endblock %}
+{% block actions %}
+  <span class="text-secondary small d-none d-md-inline"><i class="bi bi-calendar3"></i> {{ now.strftime('%A, %d %B %Y') }}</span>
+{% endblock %}
+{% block content %}
+<p class="lead-sub">Welcome back, {{ current_user.name.split()[0] }}.
+  {% if current_user.is_admin %}Here's the whole ward at a glance.{% else %}Here's how your patients are doing.{% endif %}</p>
+
+<div class="tile-grid mb-4">
+  {{ stat_tile('Patients', stats.patients, 'bi-people', 'under monitoring', url_for('main.patients')) }}
+  {% if current_user.is_admin %}
+  {{ stat_tile('Nurses', stats.nurses, 'bi-person-badge',
+               (stats.pending_nurses ~ ' sign-up request(s) waiting') if stats.pending_nurses else 'on staff',
+               url_for('admin.admin_nurses.list_nurses') if stats.pending_nurses else url_for('main.nurses')) }}
+  {{ stat_tile('Devices', stats.devices, 'bi-cpu', 'pill boxes registered', url_for('admin.admin_devices.list_devices')) }}
+  {% endif %}
+  {{ stat_tile('Active schedules', stats.schedules, 'bi-calendar2-week', 'medication plans', url_for('schedules.dashboard')) }}
+  {{ stat_tile('Open alerts', stats.open_alerts, 'bi-exclamation-triangle', 'need attention',
+               url_for('main.nurses') if current_user.is_admin else url_for('nurse.dashboard')) }}
+  {{ stat_tile('Doses taken today', stats.taken_today ~ ' / ' ~ stats.doses_today, 'bi-check2-circle',
+               (stats.adherence_today ~ '% adherence') if stats.adherence_today is not none else 'nothing due yet') }}
+  {{ stat_tile('7-day adherence', (stats.adherence_week ~ '%') if stats.adherence_week is not none else '-', 'bi-graph-up',
+               'taken / (taken + missed)', url_for('main.stats')) }}
+</div>
+
+<h2 class="section-title">Go to</h2>
+<div class="menu-grid mb-4">
+  <a class="menu-card" href="{{ url_for('main.nurses') if current_user.is_admin else url_for('nurse.dashboard') }}">
+    <i class="bi bi-person-badge"></i>
+    <div><strong>Nurse Dashboard</strong><span>Live slot status and alerts per nurse</span></div>
+  </a>
+  <a class="menu-card" href="{{ url_for('main.patients') }}">
+    <i class="bi bi-people"></i>
+    <div><strong>Patient Dashboard</strong><span>Every patient's adherence, risk and history</span></div>
+  </a>
+  <a class="menu-card" href="{{ url_for('main.stats') }}">
+    <i class="bi bi-bar-chart-line"></i>
+    <div><strong>Statistics &amp; Graphs</strong><span>Adherence trends, response times, alerts</span></div>
+  </a>
+  <a class="menu-card" href="{{ url_for('schedules.dashboard') }}">
+    <i class="bi bi-calendar2-week"></i>
+    <div><strong>Schedules</strong><span>Medication plans and dose times</span></div>
+  </a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-head"><h2>Upcoming doses today</h2></div>
+      {% if upcoming %}
+      <ul class="list-clean">
+        {% for d in upcoming %}
+        <li>
+          <span class="time-chip">{{ d.at.strftime('%H:%M') }}</span>
+          <div class="flex-grow-1">
+            <a href="{{ url_for('main.patient_detail', patient_id=d.patient.id) }}"><strong>{{ d.patient.name }}</strong></a>
+            <div class="small text-secondary">Bed {{ d.patient.bed }} · Slot {{ d.schedule.slot }} · {{ d.schedule.medicine_name }}</div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty">No more doses scheduled today.</p>
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="panel h-100">
+      <div class="panel-head"><h2>Recent alerts</h2></div>
+      {% if recent_alerts %}
+      <ul class="list-clean">
+        {% for a in recent_alerts %}
+        <li>
+          <div class="flex-grow-1">
+            <a href="{{ url_for('main.patient_detail', patient_id=a.patient.id) }}"><strong>{{ a.patient.name }}</strong></a>
+            <div class="small text-secondary">{{ alert_type(a.type) }} · {{ a.created_at.strftime('%d %b %H:%M') }}</div>
+          </div>
+          {{ status_badge(a.status) }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty">No alerts. All quiet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

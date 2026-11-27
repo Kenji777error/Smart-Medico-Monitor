@@ -1,0 +1,104 @@
+{% extends 'layout.html' %}
+{% from '_macros.html' import status_badge, alert_type, alert_actions %}
+{% block title %}Nurse Dashboard{% endblock %}
+{% block heading %}{{ 'My Board' if not current_user.is_admin else nurse.name ~ "'s Board" }}{% endblock %}
+{% block actions %}
+  {% if nurses %}
+  <form method="get" class="d-flex">
+    <select name="nurse_id" class="form-select form-select-sm" onchange="this.form.submit()" aria-label="Choose nurse">
+      {% for n in nurses %}<option value="{{ n.id }}" {{ 'selected' if n.id == nurse.id }}>{{ n.name }}</option>{% endfor %}
+    </select>
+  </form>
+  {% endif %}
+  <div class="form-check form-switch mb-0 small">
+    <input class="form-check-input" type="checkbox" id="auto-refresh" checked>
+    <label class="form-check-label" for="auto-refresh">Live</label>
+  </div>
+{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-xl-8">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>Patients <span class="count">{{ patients|length }}</span></h2>
+        <input type="search" class="form-control form-control-sm search" placeholder="Filter…" data-filter="#slot-board">
+      </div>
+      {% if patients %}
+      <div class="slot-board" id="slot-board">
+        {% for p in patients %}
+        {% set slots = patient_status[p.id] %}
+        <a class="slot-card {{ 'needs-attention' if 'missed' in slots.values() or 'beeping' in slots.values() }}" data-row
+           href="{{ url_for('main.patient_detail', patient_id=p.id) }}">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <div><strong>{{ p.name }}</strong><div class="small text-secondary">Bed {{ p.bed }} · {{ p.device.name }}</div></div>
+            <i class="bi bi-chevron-right text-secondary"></i>
+          </div>
+          <div class="d-flex gap-3">
+            {% for s in [1, 2] %}
+            <div><div class="tiny-label">Slot {{ s }}</div>{{ status_badge(slots[s]) }}</div>
+            {% endfor %}
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="empty">No patients assigned.</p>
+      {% endif %}
+    </div>
+
+    <div class="panel mt-4">
+      <div class="panel-head"><h2>Last 24 hours</h2></div>
+      {% if recent %}
+      <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Time</th><th>Patient</th><th>Medicine</th><th>Slot</th><th>Status</th></tr></thead>
+        <tbody>
+          {% for r in recent %}
+          <tr>
+            <td class="tabnum">{{ r.scheduled_time.strftime('%d %b %H:%M') }}</td>
+            <td>{{ r.schedule.patient.name }}</td>
+            <td>{{ r.schedule.medicine_name }}</td>
+            <td>{{ r.schedule.slot }}</td>
+            <td>{{ status_badge(r.status) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      </div>
+      {% else %}<p class="empty">No doses in the last 24 hours.</p>{% endif %}
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="panel">
+      <div class="panel-head"><h2>Active alerts <span class="count">{{ alerts|length }}</span></h2></div>
+      {% if alerts %}
+      <ul class="list-clean">
+        {% for a in alerts %}
+        <li class="flex-wrap">
+          <div class="flex-grow-1">
+            <strong>{{ a.patient.name }}</strong> {{ status_badge(a.status) }}
+            <div class="small text-secondary">{{ alert_type(a.type) }} · {{ a.created_at.strftime('%d %b %H:%M') }}</div>
+          </div>
+          {{ alert_actions(a) }}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="empty"><i class="bi bi-check2-circle"></i> No active alerts.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Refresh the board every 30 seconds while "Live" is switched on
+(function () {
+  const sw = document.getElementById('auto-refresh');
+  sw.checked = localStorage.getItem('board-live') !== '0';
+  sw.addEventListener('change', () => localStorage.setItem('board-live', sw.checked ? '1' : '0'));
+  setInterval(() => { if (sw.checked && !document.querySelector('input:focus')) location.reload(); }, 30000);
+})();
+</script>
+{% endblock %}

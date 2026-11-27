@@ -1,0 +1,116 @@
+{% extends 'layout.html' %}
+{% from '_macros.html' import status_badge, adherence_meter %}
+{% block title %}Patient Dashboard{% endblock %}
+{% block content %}
+<div class="filter-bar mb-3">
+  <input type="search" id="p-search" class="form-control form-control-sm search" placeholder="Search name, bed, medicine…">
+  <div class="btn-group btn-group-sm" role="group" aria-label="Filter by risk">
+    {% for key, label in [('all','All'), ('high','High risk'), ('medium','Watch'), ('low','Stable')] %}
+    <input type="radio" class="btn-check" name="risk" id="risk-{{ key }}" value="{{ key }}" {{ 'checked' if key == 'all' }}>
+    <label class="btn btn-outline-secondary" for="risk-{{ key }}">{{ label }}
+      <span class="badge text-bg-light ms-1">{{ rows|length if key == 'all' else rows|selectattr('risk', 'equalto', key)|list|length }}</span>
+    </label>
+    {% endfor %}
+  </div>
+  {% if nurses %}
+  <select id="p-nurse" class="form-select form-select-sm w-auto" aria-label="Filter by nurse">
+    <option value="">All nurses</option>
+    {% for n in nurses %}<option value="{{ n.id }}">{{ n.name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="View">
+    <input type="radio" class="btn-check" name="view" id="view-grid" value="grid" checked>
+    <label class="btn btn-outline-secondary" for="view-grid" title="Cards"><i class="bi bi-grid-3x2-gap"></i></label>
+    <input type="radio" class="btn-check" name="view" id="view-table" value="table">
+    <label class="btn btn-outline-secondary" for="view-table" title="Table"><i class="bi bi-list-ul"></i></label>
+  </div>
+</div>
+
+<div id="p-grid" class="card-grid">
+  {% for r in rows %}
+  {% set p = r.p %}
+  <a class="person-card risk-{{ r.risk }}" href="{{ url_for('main.patient_detail', patient_id=p.id) }}"
+     data-p data-risk="{{ r.risk }}" data-nurse="{{ p.nurse_id }}"
+     data-text="{{ (p.name ~ ' ' ~ p.bed ~ ' ' ~ r.meds|join(' ') ~ ' ' ~ p.nurse.name)|lower }}">
+    <div class="d-flex justify-content-between align-items-start mb-2">
+      <div>
+        <strong>{{ p.name }}</strong>
+        <div class="small text-secondary">Bed {{ p.bed }} · {{ p.nurse.name }}</div>
+      </div>
+      <span class="risk-pill risk-pill-{{ r.risk }}">
+        <i class="bi {{ {'high':'bi-exclamation-octagon','medium':'bi-eye','low':'bi-shield-check'}[r.risk] }}"></i>
+        {{ {'high':'High risk','medium':'Watch','low':'Stable'}[r.risk] }}
+      </span>
+    </div>
+    <div class="small text-secondary mb-2 text-truncate">
+      <i class="bi bi-capsule"></i> {{ r.meds|join(', ') if r.meds else 'No active medication' }}
+    </div>
+    <div class="d-flex gap-3 mb-3">
+      {% for s in [1, 2] %}<div><div class="tiny-label">Slot {{ s }}</div>{{ status_badge(r.slots[s]) }}</div>{% endfor %}
+      {% if r.open_alerts %}
+      <div class="ms-auto text-end"><div class="tiny-label">Alerts</div>
+        <span class="st-badge st-critical"><i class="bi bi-exclamation-circle"></i>{{ r.open_alerts }}</span></div>
+      {% endif %}
+    </div>
+    <div class="tiny-label mb-1">14-day adherence</div>
+    {{ adherence_meter(r.adherence) }}
+  </a>
+  {% endfor %}
+</div>
+
+<div id="p-table" class="panel d-none">
+  <div class="table-responsive">
+  <table class="table table-hover align-middle mb-0">
+    <thead><tr><th>Bed</th><th>Patient</th><th>Nurse</th><th>Slot 1</th><th>Slot 2</th><th>Open alerts</th><th style="min-width:160px">14-day adherence</th></tr></thead>
+    <tbody>
+      {% for r in rows %}
+      {% set p = r.p %}
+      <tr data-p data-risk="{{ r.risk }}" data-nurse="{{ p.nurse_id }}"
+          data-text="{{ (p.name ~ ' ' ~ p.bed ~ ' ' ~ r.meds|join(' ') ~ ' ' ~ p.nurse.name)|lower }}"
+          onclick="location.href='{{ url_for('main.patient_detail', patient_id=p.id) }}'" class="clickable">
+        <td>{{ p.bed }}</td><td><strong>{{ p.name }}</strong></td><td>{{ p.nurse.name }}</td>
+        <td>{{ status_badge(r.slots[1]) }}</td><td>{{ status_badge(r.slots[2]) }}</td>
+        <td>{{ r.open_alerts or '-' }}</td><td>{{ adherence_meter(r.adherence) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+<p id="p-empty" class="empty d-none">No patients match these filters.</p>
+{% if not rows %}<p class="empty">No patients yet.</p>{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  const search = document.getElementById('p-search');
+  const nurse = document.getElementById('p-nurse');
+  const grid = document.getElementById('p-grid'), table = document.getElementById('p-table');
+  function apply() {
+    const q = search.value.trim().toLowerCase();
+    const risk = document.querySelector('input[name=risk]:checked').value;
+    const n = nurse ? nurse.value : '';
+    let shown = 0;
+    document.querySelectorAll('[data-p]').forEach(el => {
+      const ok = (!q || el.dataset.text.includes(q)) && (risk === 'all' || el.dataset.risk === risk)
+              && (!n || el.dataset.nurse === n);
+      el.classList.toggle('d-none', !ok);
+      if (ok) shown++;
+    });
+    document.getElementById('p-empty').classList.toggle('d-none', shown > 0 || !document.querySelector('[data-p]'));
+  }
+  function setView(v) {
+    grid.classList.toggle('d-none', v !== 'grid');
+    table.classList.toggle('d-none', v !== 'table');
+    localStorage.setItem('patients-view', v);
+  }
+  search.addEventListener('input', apply);
+  nurse && nurse.addEventListener('change', apply);
+  document.querySelectorAll('input[name=risk]').forEach(r => r.addEventListener('change', apply));
+  document.querySelectorAll('input[name=view]').forEach(r => r.addEventListener('change', () => setView(r.value)));
+  const saved = localStorage.getItem('patients-view') || 'grid';
+  document.getElementById('view-' + saved).checked = true;
+  setView(saved);
+})();
+</script>
+{% endblock %}

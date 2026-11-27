@@ -1,0 +1,39 @@
+{% extends 'layout.html' %}
+{% from '_form.html' import render_form %}
+{% block title %}Assignments{% endblock %}
+{% block content %}
+<div class="row g-4">
+  <div class="col-lg-4">
+    <h2 class="section-title">Reassign a patient</h2>
+    {{ render_form(form) }}
+  </div>
+  <div class="col-lg-8">
+    <h2 class="section-title">Current assignments</h2>
+    <div class="panel"><div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead><tr><th>Bed</th><th>Patient</th><th>Nurse</th><th>Device</th><th></th></tr></thead>
+      <tbody>
+        {% for p in patients %}
+        <tr>
+          <td>{{ p.bed }}</td><td>{{ p.name }}</td><td>{{ p.nurse.name }}</td><td>{{ p.device.name }}</td>
+          <td class="text-end"><button type="button" class="btn btn-sm btn-link"
+              onclick="pick({{ p.id }}, {{ p.nurse_id }}, {{ p.device_id }})">Edit</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Prefill the form from a table row
+function pick(p, n, d) {
+  document.getElementById('patient_id').value = p;
+  document.getElementById('nurse_id').value = n;
+  document.getElementById('device_id').value = d;
+  document.getElementById('patient_id').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+</script>
+{% endblock %}

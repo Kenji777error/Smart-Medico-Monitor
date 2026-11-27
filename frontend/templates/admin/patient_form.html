@@ -1,0 +1,6 @@
+{% extends 'layout.html' %}
+{% from '_form.html' import render_form %}
+{% block title %}Add Patient{% endblock %}
+{% block content %}
+{{ render_form(form, url_for('admin.admin_patients.list_patients')) }}
+{% endblock %}

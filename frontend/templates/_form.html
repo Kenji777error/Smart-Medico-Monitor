@@ -1,0 +1,32 @@
+{# Renders a WTForms form as Bootstrap fields, with inline validation errors. #}
+{% macro render_form(form, cancel_url=None) %}
+<form method="POST" class="panel form-panel" novalidate>
+  {{ form.hidden_tag() }}
+  {% for field in form if field.type not in ('CSRFTokenField', 'HiddenField', 'SubmitField') %}
+    {% if field.type == 'BooleanField' %}
+      <div class="form-check form-switch mb-3">
+        {{ field(class_='form-check-input') }} {{ field.label(class_='form-check-label') }}
+      </div>
+    {% elif field.type == 'MultiCheckboxField' %}
+      <div class="mb-3">
+        <div class="form-label">{{ field.label.text }}</div>
+        <div class="day-picker">
+          {% for sub in field %}{{ sub(class_='btn-check') }}<label class="btn btn-sm btn-outline-primary" for="{{ sub.id }}">{{ sub.label.text }}</label>{% endfor %}
+        </div>
+        {% for e in field.errors %}<div class="invalid-feedback d-block">{{ e }}</div>{% endfor %}
+      </div>
+    {% else %}
+      <div class="mb-3">
+        {{ field.label(class_='form-label') }}
+        {% set cls = 'form-select' if field.type == 'SelectField' else 'form-control' %}
+        {{ field(class_=cls ~ (' is-invalid' if field.errors else '')) }}
+        {% for e in field.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+      </div>
+    {% endif %}
+  {% endfor %}
+  <div class="d-flex gap-2">
+    {{ form.submit(class_='btn btn-primary') }}
+    {% if cancel_url %}<a href="{{ cancel_url }}" class="btn btn-outline-secondary">Cancel</a>{% endif %}
+  </div>
+</form>
+{% endmacro %}

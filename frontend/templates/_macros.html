@@ -1,0 +1,75 @@
+{# Status always pairs colour with an icon and a text label, never colour alone. #}
+{% macro status_badge(st) -%}
+  {% set map = {
+    'idle':      ('st-idle',     'bi-dash-circle',        'Idle'),
+    'due':       ('st-due',      'bi-clock',              'Due'),
+    'triggered': ('st-due',      'bi-lightbulb',          'Lit'),
+    'beeping':   ('st-warning',  'bi-bell',               'Beeping'),
+    'accessed':  ('st-good',     'bi-check-circle',       'Taken'),
+    'missed':    ('st-critical', 'bi-x-circle',           'Missed'),
+    'open':          ('st-critical', 'bi-exclamation-circle', 'Open'),
+    'acknowledged':  ('st-warning',  'bi-eye',                'Acknowledged'),
+    'resolved':      ('st-good',     'bi-check-circle',       'Resolved'),
+  } %}
+  {% set cls, icon, label = map.get(st, ('st-idle', 'bi-question-circle', st)) %}
+  <span class="st-badge {{ cls }}"><i class="bi {{ icon }}"></i>{{ label }}</span>
+{%- endmacro %}
+
+{% macro alert_type(t) -%}
+  {% if t == 'missed_dose' %}<i class="bi bi-capsule text-secondary"></i> Missed dose
+  {% elif t == 'wrong_compartment' %}<i class="bi bi-box-seam text-secondary"></i> Wrong compartment
+  {% else %}{{ t }}{% endif %}
+{%- endmacro %}
+
+{% macro adherence_meter(v) -%}
+  {% if v is none %}<span class="text-secondary small">No data</span>
+  {% else %}
+  {% set lvl = 'good' if v >= 85 else 'warning' if v >= 70 else 'critical' %}
+  <div class="meter meter-{{ lvl }}" title="{{ v }}% of doses taken">
+    <div class="meter-track"><div class="meter-fill" style="width: {{ v }}%"></div></div>
+    <span class="meter-val">{{ v }}%</span>
+  </div>
+  {% endif %}
+{%- endmacro %}
+
+{% macro stat_tile(label, value, icon, sub=None, href=None) -%}
+  {% set body %}
+    <div class="stat-icon"><i class="bi {{ icon }}"></i></div>
+    <div>
+      <div class="stat-label">{{ label }}</div>
+      <div class="stat-value">{{ value }}</div>
+      {% if sub %}<div class="stat-sub">{{ sub }}</div>{% endif %}
+    </div>
+  {% endset %}
+  {% if href %}<a href="{{ href }}" class="stat-tile stat-link">{{ body }}</a>
+  {% else %}<div class="stat-tile">{{ body }}</div>{% endif %}
+{%- endmacro %}
+
+{% macro schedule_actions(s) -%}
+  {% set nxt = request.full_path.rstrip('?') %}
+  <div class="d-inline-flex gap-1 text-nowrap">
+    <a class="btn btn-sm btn-outline-secondary" title="Edit"
+       href="{{ url_for('schedules.edit_schedule', schedule_id=s.id, next=nxt) }}"><i class="bi bi-pencil"></i></a>
+    <form method="POST" action="{{ url_for('schedules.toggle_schedule', schedule_id=s.id, next=nxt) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-sm btn-outline-secondary" title="{{ 'Pause' if s.active else 'Resume' }}">
+        <i class="bi {{ 'bi-pause-fill' if s.active else 'bi-play-fill' }}"></i></button>
+    </form>
+    <form method="POST" action="{{ url_for('schedules.delete_schedule', schedule_id=s.id, next=nxt) }}"
+          onsubmit='return confirm({{ ("Delete the " ~ s.medicine_name ~ " schedule for " ~ s.patient.name ~ "?")|tojson }})'>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button>
+    </form>
+  </div>
+{%- endmacro %}
+
+{% macro alert_actions(alert) -%}
+  <form method="POST" action="{{ url_for('nurse.handle_alert') }}" class="d-inline-flex gap-1">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="alert_id" value="{{ alert.id }}">
+    {% if alert.status == 'open' %}
+    <button name="action" value="ack" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i> Ack</button>
+    {% endif %}
+    <button name="action" value="resolve" class="btn btn-sm btn-outline-success"><i class="bi bi-check2"></i> Resolve</button>
+  </form>
+{%- endmacro %}

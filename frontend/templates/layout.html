@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>{% block title %}MedMonitor{% endblock %} · MedMonitor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <script>
+    // Apply the saved sidebar state before first paint to avoid a flicker
+    if (localStorage.getItem('sidebar-collapsed') === '1') document.documentElement.classList.add('sb-collapsed');
+  </script>
+</head>
+<body>
+{% if current_user.is_authenticated %}
+{% set ep = request.endpoint or '' %}
+{% macro nav(endpoint, icon, label, active) -%}
+  <a class="sb-link {{ 'active' if active }}" href="{{ url_for(endpoint) }}" title="{{ label }}">
+    <i class="bi {{ icon }}"></i><span class="sb-label">{{ label }}</span>
+  </a>
+{%- endmacro %}
+<div class="app-shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-brand">
+      <i class="bi bi-capsule-pill"></i><span class="sb-label">MedMonitor</span>
+    </div>
+
+    <nav class="sb-nav">
+      {% if current_user.is_patient %}
+      <div class="sb-section sb-label">My health</div>
+      <a class="sb-link {{ 'active' if ep == 'portal.dashboard' }}" href="{{ url_for('portal.dashboard') }}" title="My Dashboard">
+        <i class="bi bi-heart-pulse"></i><span class="sb-label">My Dashboard</span></a>
+      <a class="sb-link" href="{{ url_for('portal.dashboard') }}#today" title="Today's doses">
+        <i class="bi bi-calendar-check"></i><span class="sb-label">Today's Doses</span></a>
+      <a class="sb-link" href="{{ url_for('portal.dashboard') }}#trends" title="My statistics">
+        <i class="bi bi-graph-up"></i><span class="sb-label">My Statistics</span></a>
+      <a class="sb-link" href="{{ url_for('portal.dashboard') }}#medicines" title="My medicines">
+        <i class="bi bi-capsule"></i><span class="sb-label">My Medicines</span></a>
+      {% else %}
+      <div class="sb-section sb-label">Menu</div>
+      {{ nav('main.overview', 'bi-grid-1x2', 'Main Menu', ep == 'main.overview') }}
+      {{ nav('main.nurses' if current_user.is_admin else 'nurse.dashboard', 'bi-person-badge', 'Nurse Dashboard',
+             ep in ('main.nurses', 'nurse.dashboard')) }}
+      {{ nav('main.patients', 'bi-people', 'Patient Dashboard', ep in ('main.patients', 'main.patient_detail')) }}
+      {{ nav('main.stats', 'bi-bar-chart-line', 'Statistics & Graphs', ep == 'main.stats') }}
+      {{ nav('schedules.dashboard', 'bi-calendar2-week', 'Schedules', ep.startswith('schedules.')) }}
+
+      {% if current_user.is_admin %}
+      <div class="sb-section sb-label">Manage</div>
+      {{ nav('admin.admin_nurses.list_nurses', 'bi-person-gear', 'Nurses', ep.startswith('admin.admin_nurses')) }}
+      {{ nav('admin.admin_patients.list_patients', 'bi-person-vcard', 'Patients', ep.startswith('admin.admin_patients')) }}
+      {{ nav('admin.admin_devices.list_devices', 'bi-cpu', 'Devices', ep.startswith('admin.admin_devices')) }}
+      {{ nav('admin.admin_assign.assign', 'bi-arrow-left-right', 'Assignments', ep.startswith('admin.admin_assign')) }}
+      {% endif %}
+      {% endif %}
+    </nav>
+
+    <div class="sb-footer">
+      <div class="sb-user">
+        <span class="avatar">{{ current_user.name[:1] }}</span>
+        <span class="sb-label">
+          <strong>{{ current_user.name }}</strong><br>
+          <small>{{ {'admin': 'Administrator', 'nurse': 'Nurse', 'patient': 'Patient'}[current_user.role] }}</small>
+        </span>
+      </div>
+      <a class="sb-link" href="{{ url_for('auth.logout') }}" title="Log out">
+        <i class="bi bi-box-arrow-left"></i><span class="sb-label">Log out</span>
+      </a>
+    </div>
+  </aside>
+  <div class="sb-backdrop" id="sb-backdrop"></div>
+
+  <div class="main-area">
+    <header class="topbar">
+      <button class="btn btn-icon" id="sb-toggle" aria-label="Toggle menu" aria-controls="sidebar">
+        <i class="bi bi-list"></i>
+      </button>
+      <h1 class="topbar-title">{% block heading %}{{ self.title() }}{% endblock %}</h1>
+      <div class="ms-auto d-flex align-items-center gap-2">{% block actions %}{% endblock %}</div>
+    </header>
+    <main class="content">
+      {% include '_flashes.html' %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% else %}
+<main class="auth-wrap">
+  {% include '_flashes.html' %}
+  {% block auth_content %}{% endblock %}
+</main>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+(function () {
+  const root = document.documentElement;
+  const toggle = document.getElementById('sb-toggle');
+  const backdrop = document.getElementById('sb-backdrop');
+  if (!toggle) return;
+  const mobile = () => window.matchMedia('(max-width: 991.98px)').matches;
+  toggle.addEventListener('click', () => {
+    if (mobile()) { root.classList.toggle('sb-open'); return; }
+    const c = root.classList.toggle('sb-collapsed');
+    localStorage.setItem('sidebar-collapsed', c ? '1' : '0');
+  });
+  backdrop.addEventListener('click', () => root.classList.remove('sb-open'));
+
+  // Live text filter: <input data-filter="#target"> hides children of #target whose text doesn't match
+  document.querySelectorAll('[data-filter]').forEach(input => {
+    input.addEventListener('input', () => {
+      const q = input.value.trim().toLowerCase();
+      document.querySelectorAll(input.dataset.filter + ' [data-row]').forEach(el => {
+        el.classList.toggle('d-none', q && !el.textContent.toLowerCase().includes(q));
+      });
+    });
+  });
+})();
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

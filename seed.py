@@ -1,220 +1,213 @@
-# ---------------------------------------------------------------
-# seed.py — Generates ~4 weeks of realistic SAMPLE data
-# ALL DATA IS SIMULATED — clearly flagged in source field
-# Run: python seed.py
-# ---------------------------------------------------------------
-import mysql.connector
+"""Seed the database with realistic sample data.
+
+    python seed.py            # add anything missing (safe to run repeatedly)
+    python seed.py --history  # wipe and regenerate the 30-day dose/alert history
+
+Creates: 1 admin + 6 nurses, 28 pill-box devices (4 spare), 24 patients,
+~40 medication schedules, and 30 days of reminders, device events and alerts.
+All nurse accounts use the password  nurse123  (admin: admin123).
+Demo patient logins: first name in lower case / patient123 (e.g. john, anita, rahul).
+"""
 import random
-from datetime import date, timedelta
-from dotenv import load_dotenv
-import os
+import sys
+from datetime import date, datetime, time, timedelta
 
-load_dotenv()
+from werkzeug.security import generate_password_hash
 
-# --- Database connection ---
-conn = mysql.connector.connect(
-    host=os.getenv("DB_HOST", "localhost"),
-    user=os.getenv("DB_USER", "root"),
-    password=os.getenv("DB_PASSWORD", "Sreeha!777"),
-    database=os.getenv("DB_NAME", "mess_tracker")
-)
-cur = conn.cursor()
+from backend import create_app
+from backend.extensions import db
+from backend.models import Nurse, Device, Patient, MedicationSchedule, Reminder, Alert, DeviceEvent, PatientAccount
 
-print("Connected. Seeding data...")
+HISTORY_DAYS = 30
+rng = random.Random(42)  # fixed seed -> same data every run
 
-# ---------------------------------------------------------------
-# 1. Meal Types
-# ---------------------------------------------------------------
-meal_types = [
-    ("Breakfast", "07:30:00", 1),
-    ("Lunch",     "12:30:00", 2),
-    ("Snacks",    "16:30:00", 3),
-    ("Dinner",    "19:30:00", 4),
-]
-cur.executemany(
-    "INSERT IGNORE INTO MealType (name, typical_start_time, sort_order) VALUES (%s, %s, %s)",
-    meal_types
-)
-
-# ---------------------------------------------------------------
-# 2. Dishes — some are "high-waste" dishes by design
-# ---------------------------------------------------------------
-dishes = [
-    # (name, category, base_waste_factor)
-    # base_waste_factor: multiplier on top of normal waste
-    ("Idli",           "main",     1.0),
-    ("Dosa",           "main",     1.0),
-    ("Poha",           "main",     1.2),   # slightly higher waste
-    ("Upma",           "main",     1.5),   # consistently higher waste
-    ("Puri",           "main",     0.8),
-    ("Rice",           "main",     1.0),
-    ("Dal",            "side",     1.0),
-    ("Sambar",         "side",     0.9),
-    ("Rasam",          "side",     1.1),
-    ("Rajma",          "side",     1.3),   # higher waste
-    ("Paneer Butter Masala", "main", 0.7), # popular, low waste
-    ("Chole",          "side",     1.2),
-    ("Aloo Sabzi",     "side",     1.4),   # higher waste
-    ("Chapati",        "main",     0.8),
-    ("Paratha",        "main",     0.9),
-    ("Curd",           "side",     1.0),
-    ("Pickle",         "side",     0.5),
-    ("Papad",          "side",     0.6),
-    ("Kheer",          "dessert",  0.8),
-    ("Halwa",          "dessert",  1.1),
-    ("Tea",            "beverage", 0.3),
-    ("Coffee",         "beverage", 0.3),
-    ("Juice",          "beverage", 0.4),
-    ("Bread",          "main",     1.0),
-    ("Butter",         "side",     0.5),
-    ("Egg Curry",      "main",     0.9),
-    ("Fried Rice",     "main",     1.1),
-    ("Noodles",        "main",     1.3),   # higher waste
-    ("Pasta",          "main",     1.4),   # higher waste
-    ("Fruit Salad",    "dessert",  0.7),
+NURSES = [
+    ('nurse1', 'Nurse One'),
+    ('priya', 'Priya Sharma'),
+    ('arjun', 'Arjun Mehta'),
+    ('fatima', 'Fatima Khan'),
+    ('daniel', 'Daniel Thomas'),
+    ('meera', 'Meera Iyer'),
 ]
 
-dish_waste_factor = {}
-for name, cat, factor in dishes:
-    cur.execute(
-        "INSERT IGNORE INTO Dish (dish_name, category) VALUES (%s, %s)",
-        (name, cat)
-    )
-    dish_waste_factor[name] = factor
+PATIENTS = [  # name, bed, adherence profile (chance a dose is taken)
+    ('John Doe', 'A1', .93), ('Anita Rao', 'A2', .88), ('Rahul Verma', 'A3', .62),
+    ('Sunita Pillai', 'A4', .95), ('George Mathew', 'A5', .80), ('Kavya Nair', 'A6', .91),
+    ('Mohammed Ali', 'B1', .71), ('Lakshmi Menon', 'B2', .97), ('Vikram Singh', 'B3', .85),
+    ('Deepa Joshi', 'B4', .58), ('Thomas Kurian', 'B5', .90), ('Asha Reddy', 'B6', .83),
+    ('Imran Sheikh', 'C1', .94), ('Neha Gupta', 'C2', .76), ('Suresh Babu', 'C3', .89),
+    ('Pooja Desai', 'C4', .98), ('Ramesh Iyer', 'C5', .67), ('Fiona D\'Souza', 'C6', .92),
+    ('Karthik Raj', 'D1', .86), ('Meenakshi S.', 'D2', .79), ('Arif Hussain', 'D3', .96),
+    ('Shalini Kapoor', 'D4', .73), ('Joseph Varghese', 'D5', .90), ('Nisha Patel', 'D6', .84),
+]
 
-conn.commit()
+MEDS = [  # medicine, dose note, times
+    ('Metformin 500mg', '1 tablet after food', '08:00,20:00'),
+    ('Amlodipine 5mg', '1 tablet', '09:00'),
+    ('Atorvastatin 10mg', 'At bedtime', '21:00'),
+    ('Paracetamol 650mg', 'If fever above 100F', '08:00,14:00,20:00'),
+    ('Pantoprazole 40mg', 'Before breakfast', '07:30'),
+    ('Losartan 50mg', '1 tablet', '08:30'),
+    ('Levothyroxine 50mcg', 'Empty stomach', '06:30'),
+    ('Amoxicillin 500mg', 'Complete the course', '08:00,16:00,23:00'),
+    ('Aspirin 75mg', 'After lunch', '13:00'),
+    ('Vitamin D3 60K', 'Weekly, Sunday', '10:00'),
+    ('Insulin (Glargine)', '10 units subcutaneous', '22:00'),
+    ('Cetirizine 10mg', 'At night', '21:30'),
+]
 
-# Fetch IDs
-cur.execute("SELECT meal_type_id, name FROM MealType")
-mt_map = {name: mid for mid, name in cur.fetchall()}
 
-cur.execute("SELECT dish_id, dish_name FROM Dish")
-dish_map = {name: did for did, name in cur.fetchall()}
+def get_or_create_nurse(username, name, password, is_admin=False):
+    n = Nurse.query.filter_by(username=username).first()
+    if not n:
+        n = Nurse(name=name, username=username, password_hash=generate_password_hash(password), is_admin=is_admin)
+        db.session.add(n)
+        db.session.flush()
+    return n
 
-# ---------------------------------------------------------------
-# 3. Meal menus — which dishes appear in which meal type
-# ---------------------------------------------------------------
-MENUS = {
-    "Breakfast": [
-        (["Idli", "Sambar", "Curd", "Tea"],          [8, 5, 3, 10]),
-        (["Dosa", "Sambar", "Curd", "Coffee"],        [6, 5, 3, 8]),
-        (["Poha", "Tea", "Bread", "Butter"],          [10, 10, 5, 1]),
-        (["Upma", "Tea", "Curd"],                     [12, 10, 3]),
-        (["Puri", "Aloo Sabzi", "Tea"],               [8, 6, 10]),
-        (["Bread", "Butter", "Egg Curry", "Coffee"],  [5, 1, 6, 8]),
-    ],
-    "Lunch": [
-        (["Rice", "Dal", "Sambar", "Rasam", "Curd", "Papad"],         [15, 8, 6, 5, 4, 2]),
-        (["Rice", "Rajma", "Rasam", "Curd", "Pickle"],                [15, 10, 5, 4, 1]),
-        (["Rice", "Paneer Butter Masala", "Dal", "Curd", "Papad"],    [15, 8, 6, 4, 2]),
-        (["Chapati", "Dal", "Aloo Sabzi", "Curd", "Rice"],            [8, 8, 6, 4, 10]),
-        (["Rice", "Chole", "Rasam", "Curd", "Pickle"],                [15, 10, 5, 4, 1]),
-        (["Chapati", "Egg Curry", "Dal", "Rice", "Curd"],             [8, 8, 6, 10, 4]),
-    ],
-    "Snacks": [
-        (["Tea", "Bread", "Butter"],                  [10, 5, 1]),
-        (["Coffee", "Papad", "Pickle"],               [8, 3, 1]),
-        (["Tea", "Halwa"],                            [10, 5]),
-        (["Juice", "Fruit Salad"],                    [8, 6]),
-        (["Tea", "Noodles"],                          [10, 8]),
-        (["Coffee", "Pasta"],                         [8, 8]),
-    ],
-    "Dinner": [
-        (["Chapati", "Dal", "Paneer Butter Masala", "Rice", "Curd"],  [10, 8, 8, 12, 4]),
-        (["Chapati", "Rajma", "Rice", "Curd", "Papad"],               [10, 10, 12, 4, 2]),
-        (["Paratha", "Curd", "Pickle", "Dal"],                        [12, 5, 1, 8]),
-        (["Fried Rice", "Dal", "Curd", "Papad"],                      [15, 8, 4, 2]),
-        (["Chapati", "Aloo Sabzi", "Dal", "Rice", "Curd"],            [10, 6, 8, 12, 4]),
-        (["Chapati", "Chole", "Rice", "Curd", "Kheer"],               [10, 10, 12, 4, 6]),
-    ],
-}
 
-# ---------------------------------------------------------------
-# 4. Generate 4 weeks of meals
-# ---------------------------------------------------------------
-START_DATE = date(2024, 3, 1)
-END_DATE   = date(2024, 3, 28)
+def seed_core():
+    admin = get_or_create_nurse('admin', 'Admin User', 'admin123', is_admin=True)
+    nurses = [get_or_create_nurse(u, n, 'nurse123') for u, n in NURSES]
 
-random.seed(42)  # reproducible seed
+    devices = []
+    for i in range(1, 29):
+        key = f'devkey{i:03d}'
+        d = Device.query.filter_by(api_key=key).first()
+        if not d:
+            d = Device(name=f'Box{i:03d}', api_key=key)
+            db.session.add(d)
+            db.session.flush()
+        devices.append(d)
 
-meal_rows = []  # (meal_id, meal_date, meal_type, dishes, served_weights)
+    used_devices = {p.device_id for p in Patient.query.all()}
+    free = iter(d for d in devices if d.id not in used_devices)
+    for i, (name, bed, _) in enumerate(PATIENTS):
+        p = Patient.query.filter_by(name=name, bed=bed).first()
+        nurse = nurses[i % len(nurses)]
+        if not p:
+            p = Patient(name=name, bed=bed, nurse_id=nurse.id, device_id=next(free).id)
+            db.session.add(p)
+            db.session.flush()
+        elif p.nurse_id == admin.id:
+            p.nurse_id = nurse.id  # the original demo patient was assigned to the admin
 
-cur_date = START_DATE
-while cur_date <= END_DATE:
-    for mt_name in ["Breakfast", "Lunch", "Snacks", "Dinner"]:
-        mt_id = mt_map[mt_name]
+        if not p.schedules:
+            today = date.today()
+            meds = rng.sample(MEDS, rng.choice([1, 2, 2, 2]))
+            for slot, (med, note, times) in enumerate(meds, start=1):
+                days = '6' if 'Weekly' in note else '0123456'
+                db.session.add(MedicationSchedule(
+                    patient_id=p.id, slot=slot, medicine_name=med, dose_note=note, times=times, days=days,
+                    start_date=today - timedelta(days=HISTORY_DAYS + rng.randint(0, 10)),
+                    end_date=today + timedelta(days=rng.randint(10, 60)), active=True))
+    db.session.commit()
 
-        # Insert Meal
-        cur.execute(
-            "INSERT INTO Meal (meal_date, meal_type_id, source, notes) VALUES (%s, %s, 'manual', 'Simulated seed data')",
-            (cur_date, mt_id)
-        )
-        meal_id = cur.lastrowid
+    # Demo patient logins: first name in lower case, password patient123 (John Doe -> john)
+    for name, bed, _ in PATIENTS:
+        p = Patient.query.filter_by(name=name, bed=bed).first()
+        username = name.split()[0].lower()
+        if p and not p.account and not PatientAccount.query.filter_by(username=username).first() \
+                and not Nurse.query.filter_by(username=username).first():
+            db.session.add(PatientAccount(patient_id=p.id, username=username,
+                                          password_hash=generate_password_hash('patient123')))
+    db.session.commit()
 
-        # Pick a random menu for this meal type
-        menu_options = MENUS[mt_name]
-        dishes_list, base_weights = random.choice(menu_options)
 
-        # Add slight random variation to weights (±15%)
-        served_weights = [
-            round(w * random.uniform(0.85, 1.15), 3)
-            for w in base_weights
-        ]
+def clear_history():
+    DeviceEvent.query.delete()
+    Alert.query.delete()
+    Reminder.query.delete()
+    db.session.commit()
 
-        # Insert MealMenu rows
-        for dish_name, sw in zip(dishes_list, served_weights):
-            cur.execute(
-                "INSERT IGNORE INTO MealMenu (meal_id, dish_id, served_weight_kg) VALUES (%s, %s, %s)",
-                (meal_id, dish_map[dish_name], sw)
-            )
 
-        total_served = sum(served_weights)
+def seed_history():
+    """Simulate what the pill boxes would have reported over the last HISTORY_DAYS days."""
+    now = datetime.now()
+    nurses_by_id = {n.id: n for n in Nurse.query.all()}
+    reminders, events, alerts = 0, 0, 0
+    adherence = {(name, bed): a for name, bed, a in PATIENTS}
 
-        # ---- Headcount (estimated events) ----
-        # Breakfast/Snacks: 80-120 events; Lunch/Dinner: 150-220
-        if mt_name in ("Breakfast", "Snacks"):
-            events = random.randint(80, 120)
+    for p in Patient.query.all():
+        base = adherence.get((p.name, p.bed), .85)
+        for s in p.schedules:
+            for day_off in range(HISTORY_DAYS, -1, -1):
+                d = now.date() - timedelta(days=day_off)
+                if not (s.start_date <= d <= s.end_date) or str(d.weekday()) not in s.days:
+                    continue
+                for t in s.times.split(','):
+                    h, m = map(int, t.split(':'))
+                    at = datetime.combine(d, time(h, m))
+                    if at > now:
+                        continue
+                    # Late-night doses get missed more often
+                    p_take = base - (0.12 if h >= 22 or h < 7 else 0)
+                    r = Reminder(schedule_id=s.id, scheduled_time=at, triggered_at=at)
+                    db.session.add(r)
+                    db.session.flush()
+                    reminders += 1
+                    evs = [('triggered', at)]
+                    recent = (now - at) < timedelta(minutes=20)
+
+                    if recent:
+                        r.status = 'beeping' if (now - at) > timedelta(minutes=5) else 'triggered'
+                        if r.status == 'beeping':
+                            r.beeping_at = at + timedelta(minutes=5)
+                            evs.append(('reminder_beeping', r.beeping_at))
+                    elif rng.random() < p_take:
+                        # response time: mostly a few minutes, occasionally long
+                        mins = min(rng.lognormvariate(1.0, 0.8), 45)
+                        r.status = 'accessed'
+                        if mins > 5:
+                            r.beeping_at = at + timedelta(minutes=5)
+                            evs.append(('reminder_beeping', r.beeping_at))
+                        r.accessed_at = at + timedelta(minutes=mins)
+                        if rng.random() < 0.06:  # opened the wrong compartment first
+                            r.wrong_slot_count = 1
+                            wrong_at = r.accessed_at - timedelta(seconds=rng.randint(10, 90))
+                            evs.append(('wrong_slot', wrong_at))
+                            alerts += add_alert(r, p, 'wrong_compartment', wrong_at, now, nurses_by_id)
+                        evs.append(('accessed', r.accessed_at))
+                    else:
+                        r.status = 'missed'
+                        r.beeping_at = at + timedelta(minutes=5)
+                        evs.append(('reminder_beeping', r.beeping_at))
+                        alerts += add_alert(r, p, 'missed_dose', at + timedelta(minutes=30), now, nurses_by_id)
+
+                    for ev, ts in evs:
+                        db.session.add(DeviceEvent(device_id=p.device_id, reminder_id=r.id, event=ev, created_at=ts))
+                        events += 1
+    db.session.commit()
+    return reminders, events, alerts
+
+
+def add_alert(reminder, patient, kind, created, now, nurses_by_id):
+    age = now - created
+    a = Alert(reminder_id=reminder.id, patient_id=patient.id, type=kind, created_at=created, status='open')
+    # Older alerts have mostly been handled by the patient's nurse
+    if age > timedelta(hours=6) or rng.random() < 0.3:
+        a.status = 'acknowledged'
+        a.acknowledged_by = patient.nurse_id
+        a.acknowledged_at = created + timedelta(minutes=rng.randint(2, 40))
+        if age > timedelta(hours=12) and rng.random() < 0.92:
+            a.status = 'resolved'
+            a.resolved_by = patient.nurse_id
+            a.resolved_at = a.acknowledged_at + timedelta(minutes=rng.randint(5, 120))
+    db.session.add(a)
+    return 1
+
+
+if __name__ == '__main__':
+    app = create_app({'TESTING': True})
+    with app.app_context():
+        db.create_all()
+        seed_core()
+        if '--history' in sys.argv:
+            clear_history()
+        if Reminder.query.count() == 0:
+            r, e, a = seed_history()
+            print(f'History generated: {r} reminders, {e} device events, {a} alerts.')
         else:
-            events = random.randint(150, 220)
-
-        cur.execute(
-            "INSERT INTO Headcount (meal_id, estimated_events, count_method) VALUES (%s, %s, 'manual')",
-            (meal_id, events)
-        )
-
-        # ---- Plate Waste ----
-        # Base waste rate: 15-25% of served
-        # High-waste dishes push it up
-        avg_factor = sum(dish_waste_factor.get(d, 1.0) for d in dishes_list) / len(dishes_list)
-        base_waste_pct = random.uniform(0.12, 0.22) * avg_factor
-
-        # Weekends have slightly more waste
-        if cur_date.weekday() >= 5:
-            base_waste_pct *= 1.1
-
-        total_waste = round(total_served * base_waste_pct, 3)
-        total_waste = max(0.1, total_waste)  # at least 100g
-
-        cur.execute(
-            "INSERT INTO PlateWaste (meal_id, total_waste_kg, source) VALUES (%s, %s, 'manual')",
-            (meal_id, total_waste)
-        )
-
-        # ---- Dish Leftovers (vessel-level) ----
-        for dish_name, sw in zip(dishes_list, served_weights):
-            factor = dish_waste_factor.get(dish_name, 1.0)
-            leftover = round(sw * random.uniform(0.02, 0.08) * factor, 3)
-            cur.execute(
-                "INSERT IGNORE INTO DishLeftover (meal_id, dish_id, leftover_kg) VALUES (%s, %s, %s)",
-                (meal_id, dish_map[dish_name], leftover)
-            )
-
-    conn.commit()
-    cur_date += timedelta(days=1)
-
-print(f"Seeded meals from {START_DATE} to {END_DATE}.")
-print("Note: All data is SIMULATED for academic demonstration.")
-
-cur.close()
-conn.close()
-print("Done.")
+            print('History already present (use --history to regenerate).')
+        print(f'Totals: {Nurse.query.count()} staff, {Device.query.count()} devices, '
+              f'{Patient.query.count()} patients, {MedicationSchedule.query.count()} schedules.')

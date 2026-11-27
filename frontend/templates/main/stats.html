@@ -1,0 +1,95 @@
+{% extends 'layout.html' %}
+{% block title %}Statistics &amp; Graphs{% endblock %}
+{% block content %}
+<div class="filter-bar mb-3">
+  <div class="btn-group btn-group-sm" role="group" aria-label="Date range">
+    {% for d in [7, 14, 30] %}
+    <input type="radio" class="btn-check" name="days" id="days-{{ d }}" value="{{ d }}" {{ 'checked' if d == 14 }}>
+    <label class="btn btn-outline-secondary" for="days-{{ d }}">Last {{ d }} days</label>
+    {% endfor %}
+  </div>
+  <select id="patient" class="form-select form-select-sm w-auto" aria-label="Patient">
+    <option value="">All {{ 'patients' if current_user.is_admin else 'my patients' }}</option>
+    {% for p in patients %}<option value="{{ p.id }}">{{ p.name }} (bed {{ p.bed }})</option>{% endfor %}
+  </select>
+  <span class="text-secondary small ms-auto" id="loading"><span class="spinner-border spinner-border-sm"></span> Loading…</span>
+</div>
+
+<div class="tile-grid mb-4" id="tiles">
+  {% for key, label, icon in [('adherence','Adherence','bi-graph-up'), ('taken','Doses taken','bi-check2-circle'),
+                              ('missed','Doses missed','bi-x-circle'), ('avg_response_min','Avg response','bi-stopwatch'),
+                              ('alerts','Alerts raised','bi-exclamation-triangle'), ('wrong_slot','Wrong-slot alerts','bi-box-seam')] %}
+  <div class="stat-tile"><div class="stat-icon"><i class="bi {{ icon }}"></i></div>
+    <div><div class="stat-label">{{ label }}</div><div class="stat-value" data-tile="{{ key }}">-</div></div></div>
+  {% endfor %}
+</div>
+
+{% macro chart_panel(id, title, sub, height='') -%}
+  <div class="panel h-100">
+    <div class="panel-head">
+      <div><h2>{{ title }}</h2>{% if sub %}<div class="panel-sub">{{ sub }}</div>{% endif %}</div>
+      <button class="btn btn-sm btn-link" data-table-toggle="{{ id }}">Show table</button>
+    </div>
+    <div class="legend" id="legend-{{ id }}"></div>
+    <div class="chart-box {{ height }}"><canvas id="{{ id }}" role="img" aria-label="{{ title }}"></canvas></div>
+    <div class="chart-table d-none" id="{{ id }}-table"></div>
+  </div>
+{%- endmacro %}
+
+<div class="row g-4">
+  <div class="col-12">{{ chart_panel('chart-daily', 'Doses per day', 'Taken vs missed; pending = still awaiting the patient') }}</div>
+  <div class="col-lg-6">{{ chart_panel('chart-alerts', 'Alerts per day', 'By alert type') }}</div>
+  <div class="col-lg-6">{{ chart_panel('chart-hourly', 'Doses by hour of day', 'When doses get missed') }}</div>
+  <div class="col-lg-6">{{ chart_panel('chart-missed', 'Missed-dose rate by patient', 'Worst 10, % of completed doses', 'chart-tall') }}</div>
+  <div class="col-lg-6">{{ chart_panel('chart-response', 'Average response time by patient', 'Slowest 10, minutes from light-on to box opened', 'chart-tall') }}</div>
+  <div class="col-lg-6">{{ chart_panel('chart-status', 'Alert handling', 'Current status of alerts raised in this period') }}</div>
+  {% if current_user.is_admin %}
+  <div class="col-lg-6" id="workload-col">{{ chart_panel('chart-workload', 'Nurse workload', 'Patients assigned per nurse') }}</div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script>
+(function () {
+  const url = {{ url_for('main.stats_data')|tojson }};
+  const loading = document.getElementById('loading');
+  const fmt = {
+    adherence: v => v == null ? '-' : v + '%',
+    avg_response_min: v => v == null ? '-' : v + ' min',
+  };
+  function load() {
+    const days = document.querySelector('input[name=days]:checked').value;
+    const pid = document.getElementById('patient').value;
+    loading.classList.remove('invisible');
+    fetch(url + '?days=' + days + (pid ? '&patient_id=' + pid : ''))
+      .then(r => r.json())
+      .then(d => {
+        document.querySelectorAll('[data-tile]').forEach(el => {
+          const k = el.dataset.tile, v = d.tiles[k];
+          el.textContent = fmt[k] ? fmt[k](v) : (v ?? '-').toLocaleString();
+        });
+        MM.dailyChart('chart-daily', d);
+        MM.alertsChart('chart-alerts', d);
+        MM.hourlyChart('chart-hourly', d);
+        const missed = [...d.patients].sort((a, b) => b.missed_rate - a.missed_rate).slice(0, 10);
+        MM.hbar('chart-missed', missed.map(p => p.name), missed.map(p => p.missed_rate), 'Missed rate', v => v + '%');
+        const resp = d.patients.filter(p => p.avg_response_min != null)
+                      .sort((a, b) => b.avg_response_min - a.avg_response_min).slice(0, 10);
+        MM.hbar('chart-response', resp.map(p => p.name), resp.map(p => p.avg_response_min), 'Avg response', v => v + ' min');
+        MM.statusChart('chart-status', d.alert_status);
+        const wl = document.getElementById('workload-col');
+        if (wl) {
+          wl.classList.toggle('d-none', !d.workload.length);
+          if (d.workload.length) MM.hbar('chart-workload', d.workload.map(w => w.name), d.workload.map(w => w.patients), 'Patients', v => v);
+        }
+      })
+      .finally(() => loading.classList.add('invisible'));
+  }
+  document.querySelectorAll('input[name=days]').forEach(r => r.addEventListener('change', load));
+  document.getElementById('patient').addEventListener('change', load);
+  load();
+})();
+</script>
+{% endblock %}

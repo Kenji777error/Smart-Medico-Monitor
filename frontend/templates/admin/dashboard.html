@@ -1,0 +1,10 @@
+{% extends 'layout.html' %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block content %}
+<h2>Admin Dashboard</h2>
+<div class="row">
+  <div class="col-md-4"><div class="card"><div class="card-body"><h5 class="card-title">Nurses</h5><p class="card-text">{{ nurse_count }}</p><a href="{{ url_for('admin.admin_nurses.list_nurses') }}" class="btn btn-primary">Manage</a></div></div></div>
+  <div class="col-md-4"><div class="card"><div class="card-body"><h5 class="card-title">Patients</h5><p class="card-text">{{ patient_count }}</p><a href="{{ url_for('admin.admin_patients.list_patients') }}" class="btn btn-primary">Manage</a></div></div></div>
+  <div class="col-md-4"><div class="card"><div class="card-body"><h5 class="card-title">Devices</h5><p class="card-text">{{ device_count }}</p><a href="{{ url_for('admin.admin_devices.list_devices') }}" class="btn btn-primary">Manage</a></div></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends 'layout.html' %}
+{% from '_macros.html' import adherence_meter %}
+{% block title %}Nurse Dashboard{% endblock %}
+{% block actions %}
+  <input type="search" class="form-control form-control-sm search" placeholder="Search nurses…" data-filter="#nurse-grid">
+{% endblock %}
+{% block content %}
+<p class="lead-sub">Pick a nurse to open their live board. Figures cover the last 7 days.</p>
+<div class="card-grid" id="nurse-grid">
+  {% for c in cards %}
+  <a class="person-card" data-row href="{{ url_for('nurse.dashboard', nurse_id=c.nurse.id) }}">
+    <div class="d-flex align-items-center gap-3 mb-3">
+      <span class="avatar avatar-lg">{{ c.nurse.name[:1] }}</span>
+      <div>
+        <strong>{{ c.nurse.name }}</strong>
+        <div class="small text-secondary">@{{ c.nurse.username }}</div>
+      </div>
+      {% if c.open_alerts %}
+      <span class="ms-auto st-badge st-critical"><i class="bi bi-exclamation-circle"></i>{{ c.open_alerts }} open</span>
+      {% endif %}
+    </div>
+    <dl class="kv">
+      <dt>Patients</dt><dd>{{ c.patients }}</dd>
+      <dt>Avg response</dt><dd>{{ (c.avg_response_min ~ ' min') if c.avg_response_min is not none else '-' }}</dd>
+    </dl>
+    <div class="small text-secondary mb-1">Adherence</div>
+    {{ adherence_meter(c.adherence) }}
+  </a>
+  {% else %}
+  <p class="empty">No nurses yet.</p>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends 'layout.html' %}
+{% block title %}{{ 'Patient' if kind == 'patient' else 'Nurse' }} Sign Up{% endblock %}
+{% block auth_content %}
+<div class="auth-card">
+  <div class="text-center mb-4">
+    <div class="auth-logo"><i class="bi {{ 'bi-person-heart' if kind == 'patient' else 'bi-person-badge' }}"></i></div>
+    <h1 class="h4 mb-1">{{ 'Create your patient account' if kind == 'patient' else 'Request a nurse account' }}</h1>
+    <p class="text-secondary small mb-0">
+      {% if kind == 'patient' %}
+        Your nurse can give you an 8-character sign-up code from your patient record.
+      {% else %}
+        An administrator will review your request before you can sign in.
+      {% endif %}
+    </p>
+  </div>
+  <form method="POST" novalidate>
+    {{ form.hidden_tag() }}
+    {% for field in form if field.type not in ('CSRFTokenField', 'SubmitField') %}
+    <div class="mb-3">
+      {{ field.label(class_='form-label') }}
+      {% set extra = {'placeholder': 'XXXX-XXXX', 'autocomplete': 'off', 'style': 'text-transform:uppercase; letter-spacing:.1em'}
+                     if field.name == 'code' else {} %}
+      {{ field(class_='form-control' ~ (' is-invalid' if field.errors else ''), **extra) }}
+      {% for e in field.errors %}<div class="invalid-feedback">{{ e }}</div>{% endfor %}
+    </div>
+    {% endfor %}
+    {{ form.submit(class_='btn btn-primary w-100') }}
+  </form>
+  <p class="text-center small mt-3 mb-0">Already have an account? <a href="{{ url_for('auth.login') }}">Sign in</a></p>
+</div>
+{% endblock %}
