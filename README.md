@@ -1,6 +1,6 @@
 # Smart Hospital Medication Monitoring System
 
-A BTech-level academic project implementing a smart medicine box system
+project implementing a smart medicine box system
 for hospital patients. ESP32 hardware detects compartment access via IR
 sensors, estimates weight removed via a shared load cell, and raises
 alerts on a nurse dashboard.
